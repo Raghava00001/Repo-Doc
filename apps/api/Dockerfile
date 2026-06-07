@@ -1,0 +1,50 @@
+# Multi-stage Dockerfile for @repo-doctor/api
+FROM node:20-alpine AS builder
+WORKDIR /app
+
+# Copy root configs
+COPY package.json package-lock.json tsconfig.base.json ./
+# Copy workspace definitions
+COPY packages/shared/package.json ./packages/shared/
+COPY apps/api/package.json ./apps/api/
+COPY apps/api/prisma ./apps/api/prisma/
+
+# Install build dependencies
+RUN npm ci
+
+# Copy sources
+COPY packages/shared ./packages/shared
+COPY apps/api ./apps/api
+
+# Build typescript projects
+RUN npm run build --workspace=@repo-doctor/shared
+RUN npm run build --workspace=@repo-doctor/api
+
+# Generate Prisma client in builder stage
+WORKDIR /app/apps/api
+RUN npx prisma generate
+
+# Runner stage
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+# Copy configuration
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY packages/shared/package.json ./packages/shared/
+COPY apps/api/package.json ./apps/api/
+
+# Install only production dependencies
+RUN npm ci --omit=dev
+
+# Copy compiled files
+COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
+COPY --from=builder /app/apps/api/dist ./apps/api/dist
+
+# Copy generated Prisma Client files from builder stage
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
+
+EXPOSE 4000
+WORKDIR /app/apps/api
+CMD ["node", "dist/server.js"]

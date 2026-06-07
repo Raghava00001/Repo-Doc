@@ -1,0 +1,91 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum JobStatus {
+  queued
+  fetching
+  modeling
+  summarizing
+  scoring
+  ready
+  failed
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  name         String
+  passwordHash String
+  role         String       @default("member")
+  createdAt    DateTime     @default(now())
+  repositories Repository[]
+}
+
+model Repository {
+  id          String      @id @default(cuid())
+  ownerId     String
+  owner       User        @relation(fields: [ownerId], references: [id])
+  url         String
+  name        String
+  defaultBranch String    @default("main")
+  lastCommit  String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  indexes     RepoIndex[]
+  analyses    Analysis[]
+  jobs        IndexJob[]
+
+  @@unique([ownerId, url])
+  @@index([ownerId])
+}
+
+model RepoIndex {
+  id           String     @id @default(cuid())
+  repositoryId String
+  repository   Repository @relation(fields: [repositoryId], references: [id])
+  commitSha    String
+  normalizedModel Json
+  manifests    Json
+  recentCommits Json
+  createdAt    DateTime   @default(now())
+
+  @@index([repositoryId, createdAt])
+}
+
+model Analysis {
+  id                  String     @id @default(cuid())
+  repositoryId        String
+  repository          Repository @relation(fields: [repositoryId], references: [id])
+  projectSummary      String
+  stack               Json
+  entryPoints         Json
+  readingOrder        Json
+  fragileModules      Json
+  debtScore           Int
+  debtBand            String
+  readFirst           Json
+  fixFirst            Json
+  aiExplanation       String
+  architecture        Json      @default("{}")
+  createdAt           DateTime   @default(now())
+
+  @@index([repositoryId, createdAt])
+}
+
+model IndexJob {
+  id           String     @id @default(cuid())
+  repositoryId String
+  repository   Repository @relation(fields: [repositoryId], references: [id])
+  status       JobStatus  @default(queued)
+  error        String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([repositoryId, createdAt])
+}

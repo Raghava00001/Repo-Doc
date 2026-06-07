@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/actionlist.tsx","./src/components/architecturepanel.tsx","./src/components/impactpanel.tsx","./src/components/metric.tsx","./src/components/workspacetrees.tsx","./src/lib/api.ts","./src/lib/mock.ts"],"version":"5.9.3"}
