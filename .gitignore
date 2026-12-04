@@ -8,7 +8,6 @@ coverage/
 *.err
 .npm-cache/
 .tools/
-apps/api/prisma/migrations/
 apps/web/.vite/
 
 

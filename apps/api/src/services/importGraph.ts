@@ -108,10 +108,32 @@ interface ResolverIndex {
   goModules: { dir: string; module: string }[];
   /** Directories that contain a package.json, deepest first */
   packageRoots: string[];
+  /** tsconfig/jsconfig path mappings, deepest config first */
+  tsConfigs: TsPathConfig[];
+  /** Workspace package name -> its directory and entry candidates (monorepos) */
+  workspacePackages: Map<string, { dir: string; entries: string[] }>;
 }
 
-export function buildImportGraph(sources: Map<string, string>, allPaths: string[], goModFiles: Map<string, string> = new Map()): ImportGraph {
-  const index = buildIndex(allPaths, goModFiles);
+interface TsPathConfig {
+  /** Directory the config applies to (the files under it). */
+  scope: string;
+  /** Directory `paths` and bare `baseUrl` imports resolve against. */
+  baseDir: string;
+  hasBaseUrl: boolean;
+  paths: { prefix: string; suffix: string; wildcard: boolean; targets: string[] }[];
+}
+
+export interface ImportGraphConfigFiles {
+  /** go.mod files: path -> content */
+  goMods?: Map<string, string>;
+  /** tsconfig*.json / jsconfig.json: path -> content */
+  tsConfigs?: Map<string, string>;
+  /** package.json files: path -> content */
+  packageJsons?: Map<string, string>;
+}
+
+export function buildImportGraph(sources: Map<string, string>, allPaths: string[], configs: ImportGraphConfigFiles = {}): ImportGraph {
+  const index = buildIndex(allPaths, configs);
   const graph: ImportGraph = {};
 
   for (const [path, content] of sources) {
@@ -127,7 +149,8 @@ export function buildImportGraph(sources: Map<string, string>, allPaths: string[
   return graph;
 }
 
-function buildIndex(allPaths: string[], goModFiles: Map<string, string>): ResolverIndex {
+function buildIndex(allPaths: string[], configs: ImportGraphConfigFiles): ResolverIndex {
+  const goModFiles = configs.goMods ?? new Map<string, string>();
   const files = new Set(allPaths);
   const pyModules = new Map<string, string>();
   const pyByLastSegment = new Map<string, string[]>();
@@ -163,7 +186,83 @@ function buildIndex(allPaths: string[], goModFiles: Map<string, string>): Resolv
     .map(dirOf)
     .sort((a, b) => b.length - a.length);
 
-  return { files, pyModules, pyByLastSegment, jvmByName, goDirs, goModules, packageRoots };
+  const tsConfigs = [...(configs.tsConfigs ?? new Map<string, string>()).entries()]
+    .map(([path, content]) => parseTsConfig(path, content))
+    .filter((config): config is TsPathConfig => config !== null)
+    .sort((a, b) => b.scope.length - a.scope.length);
+
+  const workspacePackages = new Map<string, { dir: string; entries: string[] }>();
+  for (const [path, content] of configs.packageJsons ?? new Map<string, string>()) {
+    const pkg = parseJsonc(content) as { name?: unknown; source?: unknown; main?: unknown; module?: unknown; types?: unknown; exports?: unknown } | null;
+    if (!pkg || typeof pkg.name !== "string") continue;
+    const dir = dirOf(path);
+    const exportRoot = typeof pkg.exports === "string" ? pkg.exports : (pkg.exports as { "."?: unknown } | undefined)?.["."];
+    const declared = [pkg.source, pkg.module, pkg.main, pkg.types, typeof exportRoot === "string" ? exportRoot : undefined].filter(
+      (entry): entry is string => typeof entry === "string"
+    );
+    // Built entry points (dist/index.js) usually mirror a source file (src/index.ts).
+    const entries = [...declared, ...declared.map((entry) => entry.replace(/^(\.\/)?(dist|build|lib|out)\//, "src/")), "src/index", "index"];
+    workspacePackages.set(pkg.name, { dir, entries });
+  }
+
+  return { files, pyModules, pyByLastSegment, jvmByName, goDirs, goModules, packageRoots, tsConfigs, workspacePackages };
+}
+
+function parseTsConfig(path: string, content: string): TsPathConfig | null {
+  const json = parseJsonc(content) as { compilerOptions?: { baseUrl?: unknown; paths?: unknown } } | null;
+  const options = json?.compilerOptions;
+  if (!options) return null;
+  const scope = dirOf(path);
+  const hasBaseUrl = typeof options.baseUrl === "string";
+  const baseDir = hasBaseUrl ? joinPath(scope, options.baseUrl as string) : scope;
+  const paths: TsPathConfig["paths"] = [];
+  if (options.paths && typeof options.paths === "object") {
+    for (const [pattern, targets] of Object.entries(options.paths as Record<string, unknown>)) {
+      if (!Array.isArray(targets)) continue;
+      const star = pattern.indexOf("*");
+      paths.push({
+        prefix: star === -1 ? pattern : pattern.slice(0, star),
+        suffix: star === -1 ? "" : pattern.slice(star + 1),
+        wildcard: star !== -1,
+        targets: targets.filter((t): t is string => typeof t === "string")
+      });
+    }
+    // Longest (most specific) pattern wins, as in TypeScript.
+    paths.sort((a, b) => b.prefix.length - a.prefix.length);
+  }
+  if (!hasBaseUrl && paths.length === 0) return null;
+  return { scope, baseDir, hasBaseUrl, paths };
+}
+
+/** JSON with comments and trailing commas, as tsconfig allows. */
+export function parseJsonc(content: string): unknown {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < content.length; i++) {
+    const ch = content[i];
+    if (inString) {
+      out += ch;
+      if (ch === "\\") out += content[++i] ?? "";
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') {
+      inString = true;
+      out += ch;
+    } else if (ch === "/" && content[i + 1] === "/") {
+      while (i < content.length && content[i] !== "\n") i++;
+      out += "\n";
+    } else if (ch === "/" && content[i + 1] === "*") {
+      i = content.indexOf("*/", i + 2);
+      if (i === -1) break;
+      i++;
+    } else {
+      out += ch;
+    }
+  }
+  try {
+    return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
+  } catch {
+    return null;
+  }
 }
 
 function resolveSpecifier(from: string, spec: string, index: ResolverIndex): string[] {
@@ -177,27 +276,62 @@ function resolveSpecifier(from: string, spec: string, index: ResolverIndex): str
 }
 
 function resolveJs(from: string, spec: string, index: ResolverIndex): string | null {
-  let base: string;
-  if (spec.startsWith("./") || spec.startsWith("../")) {
-    base = joinPath(dirOf(from), spec);
-  } else if (spec.startsWith("@/") || spec.startsWith("~/")) {
-    // Conventional alias for <package root>/src
-    const root = index.packageRoots.find((r) => r === "" || from.startsWith(`${r}/`)) ?? "";
-    base = joinPath(root, `src/${spec.slice(2)}`);
-  } else if (spec.startsWith("/")) {
-    base = spec.slice(1);
-  } else {
-    return null; // bare specifier: third-party package
-  }
+  if (spec.startsWith("./") || spec.startsWith("../")) return probeJsFile(joinPath(dirOf(from), spec), index);
+  if (spec.startsWith("/")) return probeJsFile(spec.slice(1), index);
+  // Non-relative: tsconfig paths, baseUrl, workspace packages, then the @/ convention.
+  return resolveBareJs(from, spec, index);
+}
 
+function probeJsFile(base: string, index: ResolverIndex): string | null {
   // TS ESM code imports "./foo.js" for a source file named foo.ts.
-  const withoutJsExt = base.replace(/\.(m|c)?jsx?$/, "");
+  const withoutJsExt = base.replace(/\.(m|c)?jsx?$/, "").replace(/\.d\.ts$/, "");
   const candidates = [
     base,
     ...JS_EXTENSIONS.map((e) => `${withoutJsExt}.${e}`),
     ...JS_EXTENSIONS.map((e) => `${base}/index.${e}`)
   ];
-  return candidates.find((candidate) => index.files.has(candidate)) ?? null;
+  return candidates.find((candidate) => index.files.has(candidate) && !candidate.endsWith(".json")) ?? null;
+}
+
+function resolveBareJs(from: string, spec: string, index: ResolverIndex): string | null {
+  const config = index.tsConfigs.find((c) => c.scope === "" || from.startsWith(`${c.scope}/`));
+  if (config) {
+    for (const mapping of config.paths) {
+      const matches = mapping.wildcard
+        ? spec.startsWith(mapping.prefix) && spec.endsWith(mapping.suffix) && spec.length >= mapping.prefix.length + mapping.suffix.length
+        : spec === mapping.prefix;
+      if (!matches) continue;
+      const captured = mapping.wildcard ? spec.slice(mapping.prefix.length, spec.length - mapping.suffix.length) : "";
+      for (const target of mapping.targets) {
+        const hit = probeJsFile(joinPath(config.baseDir, target.replace("*", captured)), index);
+        if (hit) return hit;
+      }
+    }
+    if (config.hasBaseUrl) {
+      const hit = probeJsFile(joinPath(config.baseDir, spec), index);
+      if (hit) return hit;
+    }
+  }
+
+  // Workspace packages: "@acme/ui" or "@acme/ui/button"
+  const parts = spec.split("/");
+  const nameLength = spec.startsWith("@") ? 2 : 1;
+  const pkg = index.workspacePackages.get(parts.slice(0, nameLength).join("/"));
+  if (pkg) {
+    const subpath = parts.slice(nameLength).join("/");
+    if (subpath) return probeJsFile(joinPath(pkg.dir, subpath), index) ?? probeJsFile(joinPath(pkg.dir, `src/${subpath}`), index);
+    for (const entry of pkg.entries) {
+      const hit = probeJsFile(joinPath(pkg.dir, entry), index);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  if (spec.startsWith("@/") || spec.startsWith("~/")) {
+    const root = index.packageRoots.find((r) => r === "" || from.startsWith(`${r}/`)) ?? "";
+    return probeJsFile(joinPath(root, `src/${spec.slice(2)}`), index);
+  }
+  return null; // third-party package
 }
 
 function resolvePython(from: string, spec: string, index: ResolverIndex): string | null {

@@ -2,14 +2,12 @@ import type { RepoAnalysis, ImpactReport, RepoFile, DependencyManifest } from "@
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 
-export interface AuthResponse {
-  token: string;
-  user: {
-    id: string;
-    email: string;
-    name: string;
-    role: string;
-  };
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  hasGithubToken: boolean;
 }
 
 export interface IndexJob {
@@ -19,19 +17,23 @@ export interface IndexJob {
   error?: string | null;
 }
 
-/** The session token is missing, expired or invalid: the caller should sign out. */
+/** The session is missing, expired or invalid: the caller should sign out. */
 export class UnauthorizedError extends Error {}
 
-async function request<T>(path: string, options: { token?: string; method?: string; body?: unknown } = {}): Promise<T> {
-  const headers: Record<string, string> = {};
+/**
+ * Every call carries the httpOnly session cookie (credentials: "include"); the token is
+ * never visible to page scripts. The X-Requested-With header satisfies the API's CSRF check.
+ */
+async function request<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  const headers: Record<string, string> = { "X-Requested-With": "repo-doctor" };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
-  if (options.token) headers.Authorization = `Bearer ${options.token}`;
 
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
       method: options.method ?? (options.body === undefined ? "GET" : "POST"),
       headers,
+      credentials: "include",
       body: options.body === undefined ? undefined : JSON.stringify(options.body)
     });
   } catch {
@@ -40,9 +42,10 @@ async function request<T>(path: string, options: { token?: string; method?: stri
 
   if (!response.ok) {
     const message = await errorMessage(response);
-    if (response.status === 401 && options.token) throw new UnauthorizedError("Your session has expired. Please sign in again.");
+    if (response.status === 401 && !path.startsWith("/auth/login")) throw new UnauthorizedError("Your session has expired. Please sign in again.");
     throw new Error(message);
   }
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -55,36 +58,60 @@ async function errorMessage(response: Response) {
   }
 }
 
+// --- Session ---
+
 export function register(email: string, password: string, name = "Repo Doctor User") {
-  return request<AuthResponse>("/auth/register", { body: { email, password, name } });
+  return request<{ user: User }>("/auth/register", { body: { email, password, name } });
 }
 
 export function login(email: string, password: string) {
-  return request<AuthResponse>("/auth/login", { body: { email, password } });
+  return request<{ user: User }>("/auth/login", { body: { email, password } });
 }
 
-export function startRepositoryIndex(url: string, token: string) {
-  return request<{ repository: { id: string }; job: IndexJob }>("/repositories", { token, body: { url } });
+export function logout() {
+  return request<void>("/auth/logout", { method: "POST" });
 }
 
-export function getLatestAnalysis(repositoryId: string, token: string) {
-  return request<{ analysis: RepoAnalysis }>(`/repositories/${encodeURIComponent(repositoryId)}/latest-analysis`, { token });
+/** The signed-in user, or null when there is no valid session. */
+export async function getCurrentUser(): Promise<User | null> {
+  try {
+    return (await request<{ user: User }>("/auth/me")).user;
+  } catch (error) {
+    if (error instanceof UnauthorizedError) return null;
+    throw error;
+  }
 }
 
-export function getIndexJob(repositoryId: string, token: string) {
-  return request<{ job: IndexJob }>(`/repositories/${encodeURIComponent(repositoryId)}/job`, { token });
+export function saveGithubToken(token: string) {
+  return request<{ user: User; githubLogin: string | null }>("/auth/github-token", { method: "PUT", body: { token } });
 }
 
-export function fetchImpact(analysisId: string, filePath: string, token: string) {
-  return request<{ impact: ImpactReport; graphSource?: "imports" | "heuristic" }>(
-    `/analysis/${encodeURIComponent(analysisId)}/impact`,
-    { token, body: { filePath } }
-  );
+export function removeGithubToken() {
+  return request<{ user: User }>("/auth/github-token", { method: "DELETE" });
 }
 
-export function fetchAnalysisFiles(analysisId: string, token: string) {
-  return request<{ files: RepoFile[]; manifests: DependencyManifest[]; truncated?: boolean }>(
-    `/analysis/${encodeURIComponent(analysisId)}/files`,
-    { token }
+// --- Repositories & analysis ---
+
+export function startRepositoryIndex(url: string) {
+  return request<{ repository: { id: string }; job: IndexJob }>("/repositories", { body: { url } });
+}
+
+export function getLatestAnalysis(repositoryId: string) {
+  return request<{ analysis: RepoAnalysis }>(`/repositories/${encodeURIComponent(repositoryId)}/latest-analysis`);
+}
+
+export function getIndexJob(repositoryId: string) {
+  return request<{ job: IndexJob }>(`/repositories/${encodeURIComponent(repositoryId)}/job`);
+}
+
+export function fetchImpact(analysisId: string, filePath: string) {
+  return request<{ impact: ImpactReport; graphSource?: "imports" | "heuristic" }>(`/analysis/${encodeURIComponent(analysisId)}/impact`, {
+    body: { filePath }
+  });
+}
+
+export function fetchAnalysisFiles(analysisId: string) {
+  return request<{ files: RepoFile[]; manifests: DependencyManifest[]; truncated?: boolean; importGraph?: Record<string, string[]> | null }>(
+    `/analysis/${encodeURIComponent(analysisId)}/files`
   );
 }

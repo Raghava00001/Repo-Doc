@@ -1,0 +1,49 @@
+/* Design tokens, reset and base element styles */
+
+:root {
+  --bg-main: #090D16;
+  --bg-card: rgba(17, 24, 39, 0.7);
+  --bg-sidebar: #06090F;
+  --border-color: rgba(255, 255, 255, 0.08);
+  --border-hover: rgba(163, 230, 53, 0.3);
+  
+  --text-primary: #F9FAFB;
+  --text-secondary: #9CA3AF;
+  --text-muted: #6B7280;
+  
+  --color-primary: #A3E635; /* Neon Lime */
+  --color-primary-hover: #BEF264;
+  --color-primary-dim: rgba(163, 230, 53, 0.1);
+  
+  --color-blue: #38BDF8;
+  --color-amber: #F59E0B;
+  --color-red: #EF4444;
+  
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --transition-smooth: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  --shadow-premium: 0 10px 30px -10px rgba(0, 0, 0, 0.7);
+  --glass-effect: backdrop-filter: blur(16px) saturate(180%);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}

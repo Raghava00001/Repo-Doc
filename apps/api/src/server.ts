@@ -3,7 +3,7 @@ import { env } from "./config/env.js";
 import { logger } from "./logger.js";
 import { db } from "./db.js";
 import { cache } from "./cache.js";
-import { recoverInterruptedJobs } from "./services/repoIndexer.js";
+import { indexWorker } from "./services/repoIndexer.js";
 
 async function runStartupChecks() {
   logger.info("Running system startup checks...");
@@ -12,11 +12,13 @@ async function runStartupChecks() {
     await db.$connect();
     await db.$queryRaw`SELECT 1`;
     logger.info("PostgreSQL connection verified successfully.");
-    const recovered = await recoverInterruptedJobs();
-    if (recovered > 0) logger.warn({ recovered }, "marked indexing jobs interrupted by the last shutdown as failed");
   } catch (err) {
-    logger.error({ err }, "PostgreSQL is offline or misconfigured. Database features will be unavailable.");
+    logger.error({ err }, "PostgreSQL is offline or misconfigured. Database features will be unavailable until it recovers.");
   }
+
+  // Started regardless: if the database is down the worker keeps retrying and resumes on its own.
+  indexWorker.start();
+  logger.info({ worker: indexWorker.workerId }, "indexing worker started");
 
   if (env.REDIS_URL) {
     if (await cache.ping()) logger.info("Redis connection verified successfully.");
@@ -37,6 +39,7 @@ const server = createApp().listen(env.API_PORT, async () => {
 
 function shutdown(signal: string) {
   logger.info({ signal }, "shutting down");
+  indexWorker.stop();
   server.close(async () => {
     await db.$disconnect().catch(() => undefined);
     process.exit(0);

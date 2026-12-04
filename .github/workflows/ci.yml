@@ -8,6 +8,23 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: repo_doctor
+          POSTGRES_PASSWORD: repo_doctor
+          POSTGRES_DB: repo_doctor_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U repo_doctor -d repo_doctor_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Real-database integration tests (src/db.integration.test.ts) run against this.
+      TEST_DATABASE_URL: postgresql://repo_doctor:repo_doctor@localhost:5432/repo_doctor_test?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,6 +33,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run db:generate
+      - name: Apply migrations to the test database
+        run: npm run db:deploy
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

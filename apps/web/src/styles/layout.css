@@ -1,0 +1,305 @@
+/* App shell, sidebar, topbar, auth panel, ingestion bar, status line */
+
+/* Shell Layout */
+.shell {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  min-height: 100vh;
+}
+
+/* Sidebar Styling */
+.sidebar {
+  background-color: var(--bg-sidebar);
+  border-right: 1px solid var(--border-color);
+  padding: 32px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--color-primary), #65A30D);
+  color: #06090F;
+  font-weight: 800;
+  font-size: 1.2rem;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 15px rgba(163, 230, 53, 0.4);
+}
+
+.brand strong {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.brand span {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  display: block;
+  margin-top: 1px;
+}
+
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sidebar a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 0.925rem;
+  font-weight: 500;
+  border-radius: 8px;
+  transition: var(--transition-smooth);
+  border: 1px solid transparent;
+}
+
+.sidebar a:hover {
+  color: var(--text-primary);
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+.sidebar a.active {
+  color: var(--color-primary);
+  background-color: var(--color-primary-dim);
+  border-color: rgba(163, 230, 53, 0.15);
+  font-weight: 600;
+}
+
+.sidebar a.active svg {
+  color: var(--color-primary);
+}
+
+.sidebar svg {
+  width: 18px;
+  height: 18px;
+  color: var(--text-muted);
+  transition: var(--transition-smooth);
+}
+
+.auth-state {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.02);
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+}
+
+.auth-state svg {
+  color: var(--color-primary);
+}
+
+/* Workspace Layout */
+.workspace {
+  padding: 40px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 1400px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* Topbar Header */
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 24px;
+}
+
+.topbar h1 {
+  font-size: 2.25rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin-top: 4px;
+  background: linear-gradient(to right, #ffffff, #9ca3af);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-primary);
+}
+
+.pipeline-state {
+  display: flex;
+  gap: 8px;
+}
+
+.pipeline-state span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  background-color: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  color: var(--text-secondary);
+}
+
+/* Authentication Controls panel */
+.auth-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 18px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  box-shadow: var(--shadow-premium);
+  backdrop-filter: blur(12px);
+}
+
+.auth-panel strong {
+  color: var(--text-primary);
+  font-size: 0.95rem;
+}
+
+.auth-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.auth-controls input,
+.auth-controls select {
+  background-color: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 0.875rem;
+  min-width: 180px;
+  outline: none;
+  transition: var(--transition-smooth);
+}
+
+.auth-controls input:focus,
+.auth-controls select:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px rgba(163, 230, 53, 0.15);
+}
+
+.auth-panel button,
+.repo-command button {
+  background-color: var(--color-primary);
+  color: #06090F;
+  font-weight: 600;
+  font-size: 0.875rem;
+  padding: 10px 18px;
+  border: none;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: var(--transition-smooth);
+}
+
+.auth-panel button:hover,
+.repo-command button:hover {
+  background-color: var(--color-primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 15px rgba(163, 230, 53, 0.25);
+}
+
+.secondary-command {
+  background-color: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+  font-size: 0.875rem;
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: var(--transition-smooth);
+}
+
+.secondary-command:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+}
+
+/* Ingestion Command Bar */
+.repo-command {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+  box-shadow: var(--shadow-premium);
+  backdrop-filter: blur(12px);
+}
+
+.repo-command input {
+  background: transparent;
+  border: none;
+  font-size: 1rem;
+  padding: 8px;
+  outline: none;
+  width: 100%;
+}
+
+.repo-command svg {
+  color: var(--text-secondary);
+  margin-left: 8px;
+}
+
+/* Status Messages */
+.status-line {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin-top: -10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.error-line {
+  font-size: 0.85rem;
+  color: var(--color-red);
+  margin-top: -10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.auth-detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}

@@ -1,0 +1,314 @@
+/* Architecture tab: data flow, domains, recommendations */
+
+/* ========================================
+   Architecture Panel
+   ======================================== */
+.architecture-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.arch-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.arch-header svg {
+  width: 28px;
+  height: 28px;
+  color: var(--color-primary);
+}
+
+.arch-header h2 {
+  font-size: 1.6rem;
+  font-weight: 700;
+  margin-top: 4px;
+}
+
+.arch-summary {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 24px;
+  backdrop-filter: blur(12px);
+}
+
+.arch-summary p {
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.arch-risk-narrative {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.05) 0%, rgba(17, 24, 39, 0.7) 100%);
+  border: 1px solid rgba(239, 68, 68, 0.15);
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.arch-risk-narrative p {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.65;
+  margin-top: 8px;
+}
+
+.arch-risk-narrative strong {
+  color: var(--color-amber);
+}
+
+/* Architecture Sections */
+.arch-section {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 28px;
+  backdrop-filter: blur(12px);
+}
+
+.arch-section h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.arch-section h3 svg {
+  width: 20px;
+  height: 20px;
+  color: var(--color-primary);
+}
+
+/* Data Flow Steps */
+.arch-flow-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  position: relative;
+}
+
+.arch-flow-step {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  position: relative;
+  padding-bottom: 24px;
+}
+
+.arch-flow-step:last-child {
+  padding-bottom: 0;
+}
+
+.arch-flow-step::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  top: 36px;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(to bottom, var(--color-primary), transparent);
+}
+
+.arch-flow-step:last-child::before {
+  display: none;
+}
+
+.flow-step-number {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  background: var(--color-primary-dim);
+  border: 1.5px solid rgba(163, 230, 53, 0.3);
+  color: var(--color-primary);
+  font-weight: 700;
+  font-size: 0.85rem;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  z-index: 1;
+}
+
+.flow-step-content {
+  flex: 1;
+}
+
+.flow-step-content strong {
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  display: block;
+  margin-bottom: 4px;
+}
+
+.flow-step-file {
+  display: inline-block;
+  background: none;
+  border: none;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 0.8rem;
+  color: var(--color-blue);
+  padding: 2px 8px;
+  background: rgba(56, 189, 248, 0.08);
+  border-radius: 4px;
+  cursor: pointer;
+  margin-bottom: 6px;
+  transition: var(--transition-smooth);
+}
+
+.flow-step-file:hover {
+  background: rgba(56, 189, 248, 0.15);
+  color: #7dd3fc;
+}
+
+.flow-step-content p {
+  font-size: 0.825rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.flow-arrow {
+  display: none;
+}
+
+/* Domain Map Grid */
+.arch-domain-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.arch-domain-card {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 20px;
+  transition: var(--transition-smooth);
+}
+
+.arch-domain-card:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  transform: translateY(-2px);
+}
+
+.arch-domain-card.entry-domain {
+  border-color: rgba(163, 230, 53, 0.2);
+  background: rgba(163, 230, 53, 0.02);
+}
+
+.domain-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.domain-card-header strong {
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  flex: 1;
+}
+
+.entry-badge {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  background: rgba(163, 230, 53, 0.12);
+  color: var(--color-primary);
+  border: 1px solid rgba(163, 230, 53, 0.2);
+  border-radius: 4px;
+}
+
+.domain-file-count {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.domain-purpose {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+
+.domain-files {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.domain-files li {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.domain-files .more-files {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* Architecture Recommendations */
+.arch-recommendations {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.arch-rec-section {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.arch-rec-section h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+}
+
+.arch-rec-section h3 svg {
+  width: 18px;
+  height: 18px;
+  color: var(--color-primary);
+}
+
+.arch-rec-section.avoid h3 svg {
+  color: var(--color-red);
+}
+
+.arch-rec-section ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.arch-rec-section li {
+  font-size: 0.825rem;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.arch-rec-section li svg {
+  width: 14px;
+  height: 14px;
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.arch-rec-section.avoid li {
+  opacity: 0.6;
+}

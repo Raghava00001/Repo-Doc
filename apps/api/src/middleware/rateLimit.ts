@@ -1,6 +1,9 @@
 import type { NextFunction, Request, Response } from "express";
+import { redis } from "../cache.js";
 
 interface Options {
+  /** Namespace for the counters, so limiters don't share buckets. */
+  name: string;
   /** Window length in milliseconds. */
   windowMs: number;
   /** Requests allowed per key per window. */
@@ -10,32 +13,50 @@ interface Options {
 }
 
 /**
- * Fixed-window, in-process rate limiter. Good enough for a single API instance; put
- * a shared store (Redis) behind it before running several replicas.
+ * Fixed-window rate limiter. With Redis configured, counters are shared by every API
+ * instance; if Redis is unreachable it degrades to per-process counting rather than
+ * failing requests.
  */
-export function rateLimit({ windowMs, max, key = defaultKey }: Options) {
-  const hits = new Map<string, { count: number; resetAt: number }>();
+export function rateLimit({ name, windowMs, max, key = defaultKey }: Options) {
+  const memory = new Map<string, { count: number; resetAt: number }>();
 
   const sweep = setInterval(() => {
     const now = Date.now();
-    for (const [k, bucket] of hits) if (bucket.resetAt <= now) hits.delete(k);
+    for (const [k, bucket] of memory) if (bucket.resetAt <= now) memory.delete(k);
   }, windowMs);
   sweep.unref();
 
-  return (req: Request, res: Response, next: NextFunction) => {
+  function countInMemory(k: string) {
     const now = Date.now();
-    const k = key(req);
-    let bucket = hits.get(k);
+    let bucket = memory.get(k);
     if (!bucket || bucket.resetAt <= now) {
       bucket = { count: 0, resetAt: now + windowMs };
-      hits.set(k, bucket);
+      memory.set(k, bucket);
     }
     bucket.count++;
+    return { count: bucket.count, resetMs: bucket.resetAt - now };
+  }
+
+  async function countInRedis(k: string) {
+    const redisKey = `rl:${name}:${k}`;
+    const [[, count], [, ttl]] = (await redis!.multi().incr(redisKey).pttl(redisKey).exec()) as [[null, number], [null, number]];
+    if (ttl < 0) await redis!.pexpire(redisKey, windowMs);
+    return { count, resetMs: ttl < 0 ? windowMs : ttl };
+  }
+
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const k = key(req);
+    let result: { count: number; resetMs: number };
+    try {
+      result = redis ? await countInRedis(k) : countInMemory(k);
+    } catch {
+      result = countInMemory(k);
+    }
 
     res.setHeader("RateLimit-Limit", String(max));
-    res.setHeader("RateLimit-Remaining", String(Math.max(0, max - bucket.count)));
-    if (bucket.count > max) {
-      res.setHeader("Retry-After", String(Math.ceil((bucket.resetAt - now) / 1000)));
+    res.setHeader("RateLimit-Remaining", String(Math.max(0, max - result.count)));
+    if (result.count > max) {
+      res.setHeader("Retry-After", String(Math.ceil(result.resetMs / 1000)));
       return res.status(429).json({ error: "Too many requests, please slow down." });
     }
     return next();
