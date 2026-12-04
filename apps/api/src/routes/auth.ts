@@ -4,13 +4,18 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { db } from "../db.js";
+import { rateLimit } from "../middleware/rateLimit.js";
 
 export const authRouter = Router();
 
+// Slow down credential stuffing and signup spam: per client IP.
+authRouter.use(rateLimit({ windowMs: 15 * 60 * 1000, max: 30, key: (req) => req.ip ?? "unknown" }));
+
 const authSchema = z.object({
-  email: z.string().email(),
-  name: z.string().min(1).default("Repo Doctor User"),
-  password: z.string().min(8)
+  email: z.string().trim().toLowerCase().email().max(254),
+  name: z.string().trim().min(1).max(100).default("Repo Doctor User"),
+  // bcrypt only uses the first 72 bytes
+  password: z.string().min(8).max(72)
 });
 
 authRouter.post("/register", async (req, res) => {

@@ -4,6 +4,34 @@ All notable changes to the **Repo Doctor** project are documented here. Repo Doc
 
 ---
 
+## [1.1.0] - 2026-12-04
+
+### Analysis engine
+* **Real import graph.** Ingestion now downloads the repository once as a tarball and parses imports for TypeScript/JavaScript, Python, Go, Rust, Java and Kotlin, resolved to files inside the repo. Impact analysis follows real `imported-by` chains to any depth; indexes from before 1.1 fall back to the old path heuristics.
+* **Recalibrated risk.** File size is treated as bytes with a 25-point cap (previously any file over ~8 KB scored 100). Fan-in comes from parsed imports, tests that import a file count as coverage, and Go/Python test naming (`foo_test.go`, `test_foo.py`) is recognised.
+* Commit history depth raised to 30 with a `GITHUB_TOKEN` (8 without), fetched five at a time. File cap raised from 1,000 to 5,000, and truncation is reported to the UI.
+
+### Security & robustness
+* Fixed: cached `latest-analysis` responses could be served to a different user. Cache keys are now scoped per user and invalidated when a new analysis lands.
+* Fixed: async route errors hung requests. Upgraded to Express 5; validation errors return 400, duplicate emails 409, unknown errors a logged 500.
+* The API refuses to start in production without a strong `JWT_SECRET`; `docker-compose.prod.yml` now requires `JWT_SECRET` and `POSTGRES_PASSWORD`.
+* Rate limits on `/auth` (per IP) and repository indexing (per user); JWT algorithm pinned to HS256; Gemini key sent in a header rather than the URL; AI calls time out after 30 s.
+* Jobs interrupted by a restart are marked failed on startup; re-submitting a repo that is already indexing returns the running job; the queue runs two jobs at once.
+* `/health` returns 503 when the database is down; graceful shutdown on SIGTERM.
+
+### Performance
+* Impact lookups reuse a cached dependency graph per index instead of rebuilding it (and re-running the analyzer) on every click. Quadratic heuristics replaced with indexed lookups.
+
+### Frontend
+* `App.tsx` split into focused components (736 → 320 lines). Clickable cards are real buttons (keyboard accessible).
+* Impact failures on real repositories show an error instead of silently displaying demo numbers. Expired sessions sign out cleanly. No more prefilled demo password.
+* AI explanations and impact notes render their markdown (headings, bold, quotes) safely.
+
+### Tooling
+* ESLint (flat config) added; CI now runs lint, typecheck, **tests** and build. Placeholder route tests replaced with HTTP-level tests. 23 → 41 tests.
+
+---
+
 ## [1.0.0] - 2026-06-08
 
 ### 🚀 Public Release & Deployment Ready

@@ -1,0 +1,314 @@
+/**
+ * Real import-graph extraction.
+ *
+ * Parses import statements from source text and resolves them to files inside the
+ * repository. Only internal edges are kept (third-party packages are dropped), so the
+ * result maps each source file to the repo files it depends on.
+ *
+ * Parsing is regex-based rather than AST-based: it is fast, dependency-free, and
+ * accurate enough for the common import forms in each supported language.
+ */
+
+export type ImportGraph = Record<string, string[]>;
+
+const JS_EXTENSIONS = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "vue", "svelte"];
+const PARSEABLE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|vue|svelte|py|go|rs|java|kt)$/;
+
+export function isParseableSource(path: string): boolean {
+  return PARSEABLE.test(path) && !/(^|\/)(node_modules|dist|build|vendor|target|\.next|coverage)\//.test(path);
+}
+
+// --- Specifier extraction ---
+
+export function extractImportSpecifiers(path: string, content: string): string[] {
+  const ext = extensionOf(path);
+  const text = stripComments(content, ext);
+  if (JS_EXTENSIONS.includes(ext)) return extractJs(text);
+  if (ext === "py") return extractPython(text);
+  if (ext === "go") return extractGo(text);
+  if (ext === "rs") return extractRust(text);
+  if (ext === "java" || ext === "kt") return extractJvm(text);
+  return [];
+}
+
+function extractJs(text: string): string[] {
+  const specs = new Set<string>();
+  const patterns = [
+    /\bimport\s+(?:type\s+)?[\w*{}\s,$]*?\s*from\s*["']([^"']+)["']/g,
+    /\bexport\s+(?:type\s+)?[\w*{}\s,$]*?\s*from\s*["']([^"']+)["']/g,
+    /\bimport\s*["']([^"']+)["']/g,
+    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
+    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) specs.add(match[1]);
+  }
+  return [...specs];
+}
+
+function extractPython(text: string): string[] {
+  const specs = new Set<string>();
+  for (const match of text.matchAll(/^[ \t]*from\s+(\.*[\w.]*)\s+import\s+([^\n#]+)/gm)) {
+    const base = match[1];
+    const names = match[2].replace(/[()\\]/g, "").split(",").map((n) => n.trim().split(/\s+/)[0]).filter(Boolean);
+    specs.add(base);
+    // `from pkg import module` may name submodules; let the resolver try each.
+    for (const name of names) {
+      if (name !== "*") specs.add(base.endsWith(".") ? `${base}${name}` : `${base}.${name}`);
+    }
+  }
+  for (const match of text.matchAll(/^[ \t]*import\s+([\w.]+(?:\s*,\s*[\w.]+)*)/gm)) {
+    for (const name of match[1].split(",")) specs.add(name.trim());
+  }
+  return [...specs];
+}
+
+function extractGo(text: string): string[] {
+  const specs = new Set<string>();
+  for (const match of text.matchAll(/\bimport\s*\(([\s\S]*?)\)/g)) {
+    for (const inner of match[1].matchAll(/"([^"]+)"/g)) specs.add(inner[1]);
+  }
+  for (const match of text.matchAll(/\bimport\s+(?:[\w.]+\s+)?"([^"]+)"/g)) specs.add(match[1]);
+  return [...specs];
+}
+
+function extractRust(text: string): string[] {
+  const specs = new Set<string>();
+  for (const match of text.matchAll(/^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/gm)) specs.add(`mod:${match[1]}`);
+  for (const match of text.matchAll(/\buse\s+((?:crate|super|self)(?:::\w+)+)/g)) specs.add(match[1]);
+  return [...specs];
+}
+
+function extractJvm(text: string): string[] {
+  const specs = new Set<string>();
+  for (const match of text.matchAll(/^\s*import\s+(?:static\s+)?([\w.]+)(?:\.\*)?\s*;?/gm)) specs.add(match[1]);
+  return [...specs];
+}
+
+function stripComments(content: string, ext: string): string {
+  if (ext === "py") return content.replace(/^\s*#.*$/gm, "");
+  // Block and line comments. Line-comment removal requires whitespace or line start before
+  // the slashes so URLs inside strings ("https://...") survive.
+  return content.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[\s;])\/\/.*$/gm, "$1");
+}
+
+// --- Resolution ---
+
+interface ResolverIndex {
+  files: Set<string>;
+  /** Python module path (no extension, __init__ collapsed) -> file */
+  pyModules: Map<string, string>;
+  /** Last module segment -> Python modules ending in it, for source-root suffix matching */
+  pyByLastSegment: Map<string, string[]>;
+  /** Class name -> JVM files ("com/acme/Foo" without extension) */
+  jvmByName: Map<string, string[]>;
+  /** Directory -> non-test Go files in it */
+  goDirs: Map<string, string[]>;
+  /** go.mod directory -> module path */
+  goModules: { dir: string; module: string }[];
+  /** Directories that contain a package.json, deepest first */
+  packageRoots: string[];
+}
+
+export function buildImportGraph(sources: Map<string, string>, allPaths: string[], goModFiles: Map<string, string> = new Map()): ImportGraph {
+  const index = buildIndex(allPaths, goModFiles);
+  const graph: ImportGraph = {};
+
+  for (const [path, content] of sources) {
+    const targets = new Set<string>();
+    for (const spec of extractImportSpecifiers(path, content)) {
+      for (const resolved of resolveSpecifier(path, spec, index)) {
+        if (resolved !== path) targets.add(resolved);
+      }
+    }
+    graph[path] = [...targets].sort();
+  }
+
+  return graph;
+}
+
+function buildIndex(allPaths: string[], goModFiles: Map<string, string>): ResolverIndex {
+  const files = new Set(allPaths);
+  const pyModules = new Map<string, string>();
+  const pyByLastSegment = new Map<string, string[]>();
+  const jvmByName = new Map<string, string[]>();
+  const push = (map: Map<string, string[]>, key: string, value: string) => {
+    if (!map.has(key)) map.set(key, []);
+    map.get(key)!.push(value);
+  };
+  const goDirs = new Map<string, string[]>();
+
+  for (const path of allPaths) {
+    const ext = extensionOf(path);
+    if (ext === "py") {
+      const mod = path.replace(/\.py$/, "").replace(/\/__init__$/, "");
+      pyModules.set(mod, path);
+      push(pyByLastSegment, mod.split("/").pop()!, mod);
+    } else if (ext === "java" || ext === "kt") {
+      push(jvmByName, path.split("/").pop()!.replace(/\.(java|kt)$/, ""), path);
+    } else if (ext === "go" && !path.endsWith("_test.go")) {
+      const dir = dirOf(path);
+      if (!goDirs.has(dir)) goDirs.set(dir, []);
+      goDirs.get(dir)!.push(path);
+    }
+  }
+
+  const goModules = [...goModFiles.entries()]
+    .map(([path, content]) => ({ dir: dirOf(path), module: content.match(/^\s*module\s+(\S+)/m)?.[1] ?? "" }))
+    .filter((entry) => entry.module)
+    .sort((a, b) => b.module.length - a.module.length);
+
+  const packageRoots = allPaths
+    .filter((path) => path === "package.json" || path.endsWith("/package.json"))
+    .map(dirOf)
+    .sort((a, b) => b.length - a.length);
+
+  return { files, pyModules, pyByLastSegment, jvmByName, goDirs, goModules, packageRoots };
+}
+
+function resolveSpecifier(from: string, spec: string, index: ResolverIndex): string[] {
+  const ext = extensionOf(from);
+  if (JS_EXTENSIONS.includes(ext)) return toList(resolveJs(from, spec, index));
+  if (ext === "py") return toList(resolvePython(from, spec, index));
+  if (ext === "go") return resolveGo(spec, index);
+  if (ext === "rs") return toList(resolveRust(from, spec, index));
+  if (ext === "java" || ext === "kt") return toList(resolveJvm(spec, index));
+  return [];
+}
+
+function resolveJs(from: string, spec: string, index: ResolverIndex): string | null {
+  let base: string;
+  if (spec.startsWith("./") || spec.startsWith("../")) {
+    base = joinPath(dirOf(from), spec);
+  } else if (spec.startsWith("@/") || spec.startsWith("~/")) {
+    // Conventional alias for <package root>/src
+    const root = index.packageRoots.find((r) => r === "" || from.startsWith(`${r}/`)) ?? "";
+    base = joinPath(root, `src/${spec.slice(2)}`);
+  } else if (spec.startsWith("/")) {
+    base = spec.slice(1);
+  } else {
+    return null; // bare specifier: third-party package
+  }
+
+  // TS ESM code imports "./foo.js" for a source file named foo.ts.
+  const withoutJsExt = base.replace(/\.(m|c)?jsx?$/, "");
+  const candidates = [
+    base,
+    ...JS_EXTENSIONS.map((e) => `${withoutJsExt}.${e}`),
+    ...JS_EXTENSIONS.map((e) => `${base}/index.${e}`)
+  ];
+  return candidates.find((candidate) => index.files.has(candidate)) ?? null;
+}
+
+function resolvePython(from: string, spec: string, index: ResolverIndex): string | null {
+  if (spec.startsWith(".")) {
+    const dots = spec.match(/^\.+/)![0].length;
+    let dir = dirOf(from);
+    for (let i = 1; i < dots; i++) dir = dirOf(dir);
+    const rest = spec.slice(dots).replace(/\./g, "/");
+    const mod = rest ? joinPath(dir, rest) : dir;
+    return index.pyModules.get(mod) ?? null;
+  }
+
+  const modPath = spec.replace(/\./g, "/");
+  const exact = index.pyModules.get(modPath);
+  if (exact) return exact;
+
+  // Source roots such as src/ or backend/: match on a path suffix, prefer the shortest path.
+  let best: string | null = null;
+  for (const mod of index.pyByLastSegment.get(modPath.split("/").pop()!) ?? []) {
+    const file = index.pyModules.get(mod)!;
+    if (mod.endsWith(`/${modPath}`) && (!best || file.length < best.length)) best = file;
+  }
+  return best;
+}
+
+function resolveGo(spec: string, index: ResolverIndex): string[] {
+  for (const { dir, module } of index.goModules) {
+    if (spec === module || spec.startsWith(`${module}/`)) {
+      const sub = spec.slice(module.length).replace(/^\//, "");
+      const target = joinPath(dir, sub);
+      return (index.goDirs.get(target) ?? []).slice(0, 25);
+    }
+  }
+  return [];
+}
+
+function resolveRust(from: string, spec: string, index: ResolverIndex): string | null {
+  const fromDir = dirOf(from);
+  const fileStem = from.split("/").pop()!.replace(/\.rs$/, "");
+  const ownsDir = ["mod", "main", "lib"].includes(fileStem);
+  // Directory that holds this module's children.
+  const childDir = ownsDir ? fromDir : joinPath(fromDir, fileStem);
+
+  const tryModule = (dir: string, segments: string[]): string | null => {
+    // Longest prefix first: crate::a::b::Item may be module a/b or a (with Item inside).
+    for (let n = segments.length; n > 0; n--) {
+      const base = joinPath(dir, segments.slice(0, n).join("/"));
+      for (const candidate of [`${base}.rs`, `${base}/mod.rs`]) {
+        if (index.files.has(candidate)) return candidate;
+      }
+    }
+    return null;
+  };
+
+  if (spec.startsWith("mod:")) return tryModule(childDir, [spec.slice(4)]);
+
+  const [head, ...segments] = spec.split("::");
+  if (head === "crate") {
+    const crateRoot = findCrateRoot(from, index);
+    return crateRoot === null ? null : tryModule(crateRoot, segments);
+  }
+  if (head === "self") return tryModule(childDir, segments);
+  if (head === "super") return tryModule(ownsDir ? dirOf(fromDir) : fromDir, segments);
+  return null;
+}
+
+function findCrateRoot(from: string, index: ResolverIndex): string | null {
+  let dir = dirOf(from);
+  while (true) {
+    if (index.files.has(joinPath(dir, "lib.rs")) || index.files.has(joinPath(dir, "main.rs"))) {
+      if (dir.endsWith("src") || dir === "src") return dir;
+    }
+    if (dir === "") return index.files.has("src/lib.rs") || index.files.has("src/main.rs") ? "src" : null;
+    dir = dirOf(dir);
+  }
+}
+
+function resolveJvm(spec: string, index: ResolverIndex): string | null {
+  // com.acme.billing.Invoice (or com.acme.billing.Invoice.Nested)
+  const segments = spec.split(".");
+  for (let n = segments.length; n >= 2; n--) {
+    const suffix = segments.slice(0, n).join("/");
+    for (const file of index.jvmByName.get(segments[n - 1]) ?? []) {
+      const key = file.replace(/\.(java|kt)$/, "");
+      if (key === suffix || key.endsWith(`/${suffix}`)) return file;
+    }
+  }
+  return null;
+}
+
+// --- Path helpers ---
+
+export function dirOf(path: string): string {
+  const i = path.lastIndexOf("/");
+  return i === -1 ? "" : path.slice(0, i);
+}
+
+export function joinPath(dir: string, rel: string): string {
+  const out: string[] = dir ? dir.split("/") : [];
+  for (const part of rel.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") out.pop();
+    else out.push(part);
+  }
+  return out.join("/");
+}
+
+function extensionOf(path: string): string {
+  return path.match(/\.([a-zA-Z0-9]+)$/)?.[1]?.toLowerCase() ?? "";
+}
+
+function toList(value: string | null): string[] {
+  return value ? [value] : [];
+}

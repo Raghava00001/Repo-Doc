@@ -36,7 +36,7 @@ interface FolderNode {
 
 export function WorkspaceTrees({
   files,
-  manifests,
+  manifests: _manifests,
   architecture,
   fragileModules,
   entryPoints,

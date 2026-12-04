@@ -48,3 +48,30 @@ describe("risk scoring", () => {
     expect(debt.score).toBeGreaterThanOrEqual(35);
   });
 });
+
+describe("risk scoring with a parsed import graph", () => {
+  it("counts a file as tested when a test imports it, and ignores tests in fan-in", () => {
+    const graphModel: NormalizedRepoModel = {
+      ...model,
+      files: [
+        { path: "lib/index.js", size: 4000, extension: "js" },
+        { path: "lib/util.js", size: 400, extension: "js" },
+        { path: "test/cors-behaviour.js", size: 400, extension: "js" }
+      ],
+      importGraph: {
+        "lib/index.js": ["lib/util.js"],
+        "lib/util.js": [],
+        "test/cors-behaviour.js": ["lib/index.js"]
+      }
+    };
+
+    const signals = buildFileSignals(graphModel);
+    const index = signals.find((s) => s.path === "lib/index.js")!;
+    const util = signals.find((s) => s.path === "lib/util.js")!;
+
+    expect(index.hasTests).toBe(true);
+    expect(index.imports).toBe(0);
+    expect(util.imports).toBe(1);
+    expect(signals.some((s) => s.path.startsWith("test/"))).toBe(false);
+  });
+});

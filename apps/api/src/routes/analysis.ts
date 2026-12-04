@@ -1,64 +1,57 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { z } from "zod";
+import type { FragileModule, NormalizedRepoModel } from "@repo-doctor/shared";
+import { HttpError } from "../httpError.js";
 import { db } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
 import { toSharedAnalysis } from "../services/repoIndexer.js";
-import { analyzeRepository } from "../services/analyzer.js";
-import { buildDependencyGraph, analyzeImpact } from "../services/impact.js";
-import type { NormalizedRepoModel } from "@repo-doctor/shared";
+import { analyzeImpact } from "../services/impact.js";
+import { getPreparedIndex } from "../services/graphCache.js";
 
 export const analysisRouter = Router();
 analysisRouter.use(requireAuth);
 
-analysisRouter.get("/:id", async (req, res) => {
+async function findOwnedAnalysis(req: Request<{ id: string }>) {
   const analysis = await db.analysis.findFirst({
     where: { id: req.params.id, repository: { ownerId: req.user!.id } }
   });
-  if (!analysis) return res.status(404).json({ error: "Analysis not found" });
-  return res.json({ analysis: toSharedAnalysis(analysis) });
+  if (!analysis) throw new HttpError(404, "Analysis not found");
+  return analysis;
+}
+
+async function loadIndex(repositoryId: string) {
+  const repoIndex = await db.repoIndex.findFirst({
+    where: { repositoryId },
+    orderBy: { createdAt: "desc" }
+  });
+  if (!repoIndex) throw new HttpError(404, "No indexed data found");
+  return getPreparedIndex(repoIndex.id, () => repoIndex.normalizedModel as unknown as NormalizedRepoModel);
+}
+
+analysisRouter.get("/:id", async (req, res) => {
+  const analysis = await findOwnedAnalysis(req);
+  res.json({ analysis: toSharedAnalysis(analysis) });
 });
 
 analysisRouter.post("/:id/impact", async (req, res) => {
-  const input = z.object({ filePath: z.string().min(1) }).parse(req.body);
+  const input = z.object({ filePath: z.string().min(1).max(1024) }).parse(req.body);
+  const analysis = await findOwnedAnalysis(req);
+  const index = await loadIndex(analysis.repositoryId);
 
-  // Get the analysis
-  const analysis = await db.analysis.findFirst({
-    where: { id: req.params.id, repository: { ownerId: req.user!.id } }
-  });
-  if (!analysis) return res.status(404).json({ error: "Analysis not found" });
+  if (!index.filePaths.has(input.filePath)) throw new HttpError(404, "File is not part of this repository index");
 
-  // Get the cached normalized model
-  const repoIndex = await db.repoIndex.findFirst({
-    where: { repositoryId: analysis.repositoryId },
-    orderBy: { createdAt: "desc" }
-  });
-  if (!repoIndex) return res.status(404).json({ error: "No indexed data found" });
-
-  const model = repoIndex.normalizedModel as unknown as NormalizedRepoModel;
-  const deterministicAnalysis = analyzeRepository(model);
-  const graph = buildDependencyGraph(model);
-  const impact = analyzeImpact(input.filePath, model, deterministicAnalysis, graph);
-
-  return res.json({ impact });
+  // Fragility was already computed when the analysis was stored; no need to re-run the analyzer.
+  const fragileModules = analysis.fragileModules as unknown as FragileModule[];
+  const impact = analyzeImpact(input.filePath, index.model, { fragileModules }, index.graph, index.signals);
+  res.json({ impact, graphSource: index.graph.source });
 });
 
 analysisRouter.get("/:id/files", async (req, res) => {
-  const analysis = await db.analysis.findFirst({
-    where: { id: req.params.id, repository: { ownerId: req.user!.id } }
-  });
-  if (!analysis) return res.status(404).json({ error: "Analysis not found" });
-
-  const repoIndex = await db.repoIndex.findFirst({
-    where: { repositoryId: analysis.repositoryId },
-    orderBy: { createdAt: "desc" }
-  });
-  if (!repoIndex) return res.status(404).json({ error: "No indexed data found" });
-
-  const model = repoIndex.normalizedModel as unknown as NormalizedRepoModel;
-  return res.json({
-    files: model.files,
-    manifests: model.manifests
+  const analysis = await findOwnedAnalysis(req);
+  const index = await loadIndex(analysis.repositoryId);
+  res.json({
+    files: index.model.files,
+    manifests: index.model.manifests,
+    truncated: index.model.truncated ?? false
   });
 });
-
-
