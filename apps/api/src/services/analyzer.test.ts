@@ -59,3 +59,37 @@ describe("analyzer", () => {
   });
 });
 
+
+describe("stack and entry points on real-world layouts", () => {
+  const base = (files: string[], manifests: NormalizedRepoModel["manifests"] = []): NormalizedRepoModel => ({
+    ...model,
+    files: files.map((path) => ({ path, size: 100, extension: path.split(".").pop() ?? "" })),
+    manifests,
+    recentCommits: []
+  });
+
+  it("ignores frameworks that are only dev dependencies (ky uses Express in tests)", () => {
+    const stack = detectStack(base(["source/index.ts"], [{ path: "package.json", ecosystem: "npm", dependencies: [], devDependencies: ["express", "typescript"] }]));
+    expect(stack.frameworks).not.toContain("Express");
+  });
+
+  it("ignores incidental languages (ripgrep's one Homebrew .rb file)", () => {
+    const rust = Array.from({ length: 40 }, (_, i) => `crates/x/src/m${i}.rs`);
+    expect(detectStack(base([...rust, "pkg/brew/ripgrep-bin.rb"])).languages).toEqual(["Rust"]);
+  });
+
+  it("does not read databases out of incidental path substrings (ripgrep, upgrade, .jpg)", () => {
+    const stack = detectStack(base(["crates/ripgrep/main.rs", "docs/upgrade-guides.md", "examples/example01.jpg"]));
+    expect(stack.databases).toEqual([]);
+    expect(detectStack(base(["prisma/schema.prisma", "src/redis.ts"])).databases).toEqual(expect.arrayContaining(["Prisma ORM", "Redis"]));
+  });
+
+  it("finds entry points in source/, Python packages and crates outside src/", () => {
+    const { entryPoints } = analyzeRepository(
+      base(["source/index.ts", "src/click/__init__.py", "crates/core/main.rs", "tests/index.ts", "examples/demo/main.rs"])
+    );
+    expect(entryPoints).toEqual(expect.arrayContaining(["source/index.ts", "src/click/__init__.py", "crates/core/main.rs"]));
+    expect(entryPoints).not.toContain("tests/index.ts");
+    expect(entryPoints).not.toContain("examples/demo/main.rs");
+  });
+});

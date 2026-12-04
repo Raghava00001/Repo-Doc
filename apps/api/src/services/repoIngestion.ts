@@ -168,14 +168,16 @@ function buildGraphFromSources(sources: Map<string, string>, files: RepoFile[]) 
   const goMods = new Map<string, string>();
   const tsConfigs = new Map<string, string>();
   const packageJsons = new Map<string, string>();
+  const cargoTomls = new Map<string, string>();
   for (const [path, content] of sources) {
     const name = path.split("/").pop();
     if (name === "go.mod") goMods.set(path, content);
+    else if (name === "Cargo.toml") cargoTomls.set(path, content);
     else if (name === "package.json") packageJsons.set(path, content);
     else if (isResolverConfig(path)) tsConfigs.set(path, content);
     else if (isParseableSource(path)) code.set(path, content);
   }
-  return buildImportGraph(code, files.map((file) => file.path), { goMods, tsConfigs, packageJsons });
+  return buildImportGraph(code, files.map((file) => file.path), { goMods, tsConfigs, packageJsons, cargoTomls });
 }
 
 async function fetchRecentCommits(octokit: Octokit, owner: string, repo: string, authenticated: boolean): Promise<RecentCommit[]> {
@@ -252,6 +254,10 @@ export function parseManifest(path: string, content: string): DependencyManifest
     };
   }
 
+  if (path.endsWith("pyproject.toml")) {
+    return { path, ecosystem: "python", dependencies: parsePyprojectDependencies(content), devDependencies: [] };
+  }
+
   if (path.endsWith("go.mod")) {
     return {
       path,
@@ -294,6 +300,27 @@ export function parseManifest(path: string, content: string): DependencyManifest
   return null;
 }
 
+/** PEP 621 `dependencies = [...]` and Poetry `[tool.poetry.dependencies]`. */
+function parsePyprojectDependencies(content: string): string[] {
+  const names = new Set<string>();
+  const pep621 = content.match(/^\s*dependencies\s*=\s*\[([\s\S]*?)\]/m);
+  if (pep621) {
+    // Read each whole quoted requirement, so quotes inside an environment marker are not mistaken for packages.
+    for (const item of pep621[1].matchAll(/"([^"]*)"|'([^']*)'/g)) {
+      const name = (item[1] ?? item[2]).match(/^\s*([A-Za-z0-9_.-]+)/)?.[1];
+      if (name) names.add(name.toLowerCase());
+    }
+  }
+  const poetry = content.match(/\[tool\.poetry\.dependencies\]([\s\S]*?)(?:\n\[|$)/);
+  if (poetry) {
+    for (const line of poetry[1].split("\n")) {
+      const name = line.match(/^\s*([A-Za-z0-9_.-]+)\s*=/)?.[1];
+      if (name && name.toLowerCase() !== "python") names.add(name.toLowerCase());
+    }
+  }
+  return [...names];
+}
+
 function safeJson(content: string) {
   try {
     return JSON.parse(content);
@@ -303,7 +330,7 @@ function safeJson(content: string) {
 }
 
 function isDependencyManifest(path: string) {
-  return /(^|\/)(package\.json|requirements\.txt|go\.mod|pom\.xml|Cargo\.toml)$/.test(path);
+  return /(^|\/)(package\.json|requirements\.txt|pyproject\.toml|go\.mod|pom\.xml|Cargo\.toml)$/.test(path) && !/(^|\/)node_modules\//.test(path);
 }
 
 function extensionFor(path: string) {

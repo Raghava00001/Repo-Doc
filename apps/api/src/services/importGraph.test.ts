@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildImportGraph, extractImportSpecifiers, joinPath } from "./importGraph.js";
+import { buildImportGraph, expandRustUse, extractImportSpecifiers, joinPath, parseCargoToml } from "./importGraph.js";
 
 function graphOf(sources: Record<string, string>, extraPaths: string[] = [], goMods: Record<string, string> = {}) {
   const map = new Map(Object.entries(sources));
@@ -134,6 +134,35 @@ describe("tsconfig paths and workspace packages", () => {
     );
     expect(graph["apps/web/src/app.ts"]).toEqual(["packages/server/lib.ts", "packages/ui/src/format.ts", "packages/ui/src/index.ts"]);
     expect(graph["tests/basic.test.ts"]).toEqual(["src/index.ts"]);
+  });
+});
+
+describe("rust workspaces (ripgrep-style)", () => {
+  it("expands grouped use trees, aliases, self and globs", () => {
+    expect(expandRustUse("crate::flags::{self, GenerateMode, sub::{A as B, C}, x::*}").sort()).toEqual(
+      ["crate::flags", "crate::flags::GenerateMode", "crate::flags::sub::A", "crate::flags::sub::C", "crate::flags::x"].sort()
+    );
+  });
+
+  it("reads crate names and custom lib paths from Cargo.toml", () => {
+    expect(parseCargoToml('[package]\nname = "grep-searcher" # comment\n\n[lib]\npath = "src/lib.rs"\n')).toEqual({ name: "grep-searcher", libPath: "src/lib.rs" });
+    expect(parseCargoToml("[workspace]\nmembers = []\n")).toBeNull();
+  });
+
+  it("resolves grouped crate:: imports from a crate rooted outside src/, cross-crate uses, and super::super", () => {
+    const sources = new Map([
+      ["crates/core/main.rs", "mod flags;\nuse crate::flags::{GenerateMode, SpecialMode};\nuse grep_searcher::{Searcher, sink::Sink};\nuse std::io;\nuse serde::Deserialize;\n"],
+      ["crates/core/flags/mod.rs", "mod defs;\n"],
+      ["crates/core/flags/defs/deep.rs", "use super::super::lowargs::Low;\n"]
+    ]);
+    const graph = buildImportGraph(
+      sources,
+      [...sources.keys(), "crates/core/flags/defs.rs", "crates/core/flags/lowargs.rs", "crates/searcher/src/lib.rs", "crates/searcher/src/sink.rs"],
+      { cargoTomls: new Map([["crates/searcher/Cargo.toml", '[package]\nname = "grep-searcher"\n']]) }
+    );
+
+    expect(graph["crates/core/main.rs"]).toEqual(["crates/core/flags/mod.rs", "crates/searcher/src/lib.rs", "crates/searcher/src/sink.rs"]);
+    expect(graph["crates/core/flags/defs/deep.rs"]).toEqual(["crates/core/flags/lowargs.rs"]);
   });
 });
 
