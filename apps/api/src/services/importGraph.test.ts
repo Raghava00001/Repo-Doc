@@ -3,7 +3,7 @@ import { buildImportGraph, extractImportSpecifiers, joinPath } from "./importGra
 
 function graphOf(sources: Record<string, string>, extraPaths: string[] = [], goMods: Record<string, string> = {}) {
   const map = new Map(Object.entries(sources));
-  return buildImportGraph(map, [...Object.keys(sources), ...extraPaths], new Map(Object.entries(goMods)));
+  return buildImportGraph(map, [...Object.keys(sources), ...extraPaths], { goMods: new Map(Object.entries(goMods)) });
 }
 
 describe("extractImportSpecifiers", () => {
@@ -95,6 +95,45 @@ describe("buildImportGraph", () => {
     );
 
     expect(graph["src/main/java/com/acme/App.java"]).toEqual(["src/main/java/com/acme/billing/Invoice.java"]);
+  });
+});
+
+describe("tsconfig paths and workspace packages", () => {
+  it("resolves tsconfig paths (with comments and trailing commas) and baseUrl imports", () => {
+    const sources = new Map([
+      ["web/src/pages/home.tsx", `import { Button } from "@ui/Button"; import { cfg } from "config/app"; import { x } from "lodash";`]
+    ]);
+    const tsconfig = `{
+      // editor settings
+      "compilerOptions": {
+        "baseUrl": "./src",
+        "paths": { "@ui/*": ["components/ui/*"], },
+      },
+    }`;
+    const graph = buildImportGraph(sources, ["web/src/pages/home.tsx", "web/src/components/ui/Button.tsx", "web/src/config/app.ts", "web/tsconfig.json"], {
+      tsConfigs: new Map([["web/tsconfig.json", tsconfig]])
+    });
+    expect(graph["web/src/pages/home.tsx"]).toEqual(["web/src/components/ui/Button.tsx", "web/src/config/app.ts"]);
+  });
+
+  it("resolves monorepo workspace packages by name, including built entry points and subpaths", () => {
+    const sources = new Map([
+      ["apps/web/src/app.ts", `import { Card } from "@acme/ui"; import { fmt } from "@acme/ui/format"; import { db } from "server-utils";`],
+      ["tests/basic.test.ts", `import { create } from "zustand";`]
+    ]);
+    const graph = buildImportGraph(
+      sources,
+      ["apps/web/src/app.ts", "packages/ui/src/index.ts", "packages/ui/src/format.ts", "packages/server/lib.ts", "src/index.ts", "tests/basic.test.ts"],
+      {
+        packageJsons: new Map([
+          ["packages/ui/package.json", JSON.stringify({ name: "@acme/ui", main: "./dist/index.js" })],
+          ["packages/server/package.json", JSON.stringify({ name: "server-utils", main: "lib.js" })],
+          ["package.json", JSON.stringify({ name: "zustand", main: "./index.js" })]
+        ])
+      }
+    );
+    expect(graph["apps/web/src/app.ts"]).toEqual(["packages/server/lib.ts", "packages/ui/src/format.ts", "packages/ui/src/index.ts"]);
+    expect(graph["tests/basic.test.ts"]).toEqual(["src/index.ts"]);
   });
 });
 

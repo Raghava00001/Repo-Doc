@@ -17,6 +17,8 @@ import type { RepoFile, DependencyManifest, ArchitectureExplanation, FragileModu
 interface WorkspaceTreesProps {
   files: RepoFile[];
   manifests: DependencyManifest[];
+  /** Parsed imports (file -> files it imports). Without it the view estimates coupling from names. */
+  importGraph?: Record<string, string[]> | null;
   architecture: ArchitectureExplanation;
   fragileModules: FragileModule[];
   entryPoints: string[];
@@ -37,6 +39,7 @@ interface FolderNode {
 export function WorkspaceTrees({
   files,
   manifests: _manifests,
+  importGraph,
   architecture,
   fragileModules,
   entryPoints,
@@ -105,6 +108,20 @@ export function WorkspaceTrees({
       map.set(path, { imports: [], importedBy: [] });
     }
 
+    // Real parsed imports from the backend when available.
+    if (importGraph) {
+      for (const [from, targets] of Object.entries(importGraph)) {
+        if (!map.has(from)) map.set(from, { imports: [], importedBy: [] });
+        for (const to of targets) {
+          if (!map.has(to)) map.set(to, { imports: [], importedBy: [] });
+          map.get(from)!.imports.push(to);
+          map.get(to)!.importedBy.push(from);
+        }
+      }
+      return map;
+    }
+
+    // Otherwise (demo data, pre-1.1 indexes) estimate coupling from file names.
     const baseNames = sourcePaths.map((path) => {
       const name = path.split("/").pop()?.replace(/\.[^.]+$/, "").toLowerCase() ?? "";
       return { path, base: name };
@@ -121,7 +138,7 @@ export function WorkspaceTrees({
       }
     }
     return map;
-  }, [files]);
+  }, [files, importGraph]);
 
   // Global Expand/Collapse helpers
   const handleExpandAll = () => {
@@ -310,6 +327,11 @@ export function WorkspaceTrees({
 
     return (
       <div className="dependency-tree-container">
+        <p className="dependency-source-note">
+          {importGraph
+            ? "Edges come from parsed import statements."
+            : "Estimated from file names (demo data, or an index made before v1.1: re-index to see parsed imports)."}
+        </p>
         {list.map(([filePath, deps]) => {
           const rootKey = `dep:${filePath}`;
           const importsKey = `dep:${filePath}:imports`;
@@ -414,7 +436,7 @@ export function WorkspaceTrees({
           <Layers size={18} aria-hidden="true" />
           <div>
             <h3>Interactive Codebase Maps</h3>
-            <p>Explore codebase directories, architectural boundaries, and heuristic coupling</p>
+            <p>Explore codebase directories, architectural boundaries, and import coupling</p>
           </div>
         </div>
         <div className="trees-controls">

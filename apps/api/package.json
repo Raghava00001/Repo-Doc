@@ -11,7 +11,8 @@
     "lint": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run src",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev --name init"
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy"
   },
   "dependencies": {
     "@octokit/rest": "^21.0.2",
@@ -27,6 +28,7 @@
     "openai": "^4.78.1",
     "pino": "^9.6.0",
     "pino-http": "^10.4.0",
+    "prisma": "^6.2.1",
     "zod": "^3.24.1"
   },
   "devDependencies": {
@@ -35,7 +37,6 @@
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^22.10.5",
-    "prisma": "^6.2.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
     "vitest": "^4.1.8"

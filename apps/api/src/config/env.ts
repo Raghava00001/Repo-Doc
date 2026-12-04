@@ -13,6 +13,8 @@ const schema = z
     OPENAI_API_KEY: z.string().optional(),
     GEMINI_API_KEY: z.string().optional(),
     GITHUB_TOKEN: z.string().optional(),
+    /** Key for encrypting users' GitHub tokens at rest. Defaults to a key derived from JWT_SECRET. */
+    TOKEN_ENCRYPTION_KEY: z.string().min(32).optional(),
     /** Comma-separated list of allowed browser origins. */
     WEB_ORIGIN: z.string().default("http://localhost:5173"),
     /** Set when running behind a reverse proxy (nginx, a load balancer) so client IPs are read correctly. */
@@ -38,6 +40,7 @@ export const env = schema.parse({
   OPENAI_API_KEY: process.env.OPENAI_API_KEY || undefined,
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || undefined,
   GITHUB_TOKEN: process.env.GITHUB_TOKEN || undefined,
+  TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY || undefined,
   REDIS_URL: process.env.REDIS_URL || undefined
 });
 

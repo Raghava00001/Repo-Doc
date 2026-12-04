@@ -6,10 +6,12 @@ import {
   fetchImpact,
   getIndexJob,
   getLatestAnalysis,
+  getCurrentUser,
+  logout,
   startRepositoryIndex,
   UnauthorizedError,
-  type AuthResponse,
-  type IndexJob
+  type IndexJob,
+  type User
 } from "./lib/api";
 import { buildDemoImpact, DEMO_REPOS, isDemoAnalysis, type DemoRepo } from "./lib/demos";
 import { ActionsTab } from "./components/ActionsTab";
@@ -24,14 +26,16 @@ import { ReportGuide } from "./components/ReportGuide";
 import { Sidebar, type DashboardTab } from "./components/Sidebar";
 import { WorkspaceTrees } from "./components/WorkspaceTrees";
 
-const AUTH_KEY = "repo-doctor-auth";
+/** Where v1.0 kept the bearer token. Cleared on load: sessions now live in an httpOnly cookie. */
+const LEGACY_AUTH_KEY = "repo-doctor-auth";
 const TOUR_KEY = "repodoctor-seen-tour";
 const GUIDE_KEY = "repodoctor-hide-guide";
 const IDLE_STATUS = "Select a demo repository or paste a GitHub URL to start an analysis";
 const DEFAULT_DEMO = DEMO_REPOS[0];
 
 export function App() {
-  const [auth, setAuth] = useState<AuthResponse | null>(loadAuth);
+  const [user, setUser] = useState<User | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [repoUrl, setRepoUrl] = useState(DEFAULT_DEMO.url);
   const [status, setStatus] = useState(IDLE_STATUS);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +46,7 @@ export function App() {
   const [analysis, setAnalysis] = useState<RepoAnalysis>(DEFAULT_DEMO.analysis);
   const [files, setFiles] = useState<RepoFile[]>(DEFAULT_DEMO.files);
   const [manifests, setManifests] = useState<DependencyManifest[]>(DEFAULT_DEMO.manifests);
+  const [importGraph, setImportGraph] = useState<Record<string, string[]> | null>(null);
 
   const [activeTab, setActiveTab] = useState<DashboardTab>("actions");
   const [impactReport, setImpactReport] = useState<ImpactReport | null>(null);
@@ -51,13 +56,28 @@ export function App() {
   const [showReportGuide, setShowReportGuide] = useState(() => localStorage.getItem(GUIDE_KEY) !== "true");
   const [tourStep, setTourStep] = useState<number | null>(() => (localStorage.getItem(TOUR_KEY) === "true" ? null : 0));
 
+  // Restore the session from the cookie on load.
+  useEffect(() => {
+    localStorage.removeItem(LEGACY_AUTH_KEY);
+    getCurrentUser()
+      .then(setUser)
+      .catch(() => setUser(null))
+      .finally(() => setCheckingSession(false));
+  }, []);
+
+  /** Forget the session locally; `endSession` also tells the API to clear the cookie. */
   const signOut = useCallback((reason?: string) => {
-    setAuth(null);
+    setUser(null);
     setRepositoryId(null);
     setJob(null);
-    localStorage.removeItem(AUTH_KEY);
     if (reason) setError(reason);
   }, []);
+
+  async function endSession() {
+    await logout().catch(() => undefined);
+    signOut();
+    setStatus(IDLE_STATUS);
+  }
 
   /** Report an API failure; an expired session signs the user out instead of showing a raw 401. */
   const handleApiError = useCallback(
@@ -70,35 +90,44 @@ export function App() {
 
   // Poll the indexing job until it finishes.
   useEffect(() => {
-    if (!auth || !repositoryId || job?.status === "ready" || job?.status === "failed") return;
+    if (!user || !repositoryId || job?.status === "ready" || job?.status === "failed") return;
     let cancelled = false;
 
     const timer = window.setInterval(async () => {
       try {
-        const next = await getIndexJob(repositoryId, auth.token);
+        const next = await getIndexJob(repositoryId);
         if (cancelled) return;
-        setJob(next.job);
-        setStatus(`Indexing status: ${next.job.status}`);
 
-        if (next.job.status === "ready") {
-          const latest = await getLatestAnalysis(repositoryId, auth.token);
-          if (cancelled) return;
-          setAnalysis(latest.analysis);
-          setImpactReport(null);
-          setStatus("Analysis ready. Start with the read-first and fix-first actions below.");
-
-          try {
-            const filesData = await fetchAnalysisFiles(latest.analysis.id, auth.token);
-            if (cancelled) return;
-            setFiles(filesData.files);
-            setManifests(filesData.manifests);
-            if (filesData.truncated) {
-              setStatus("Analysis ready. This repository is very large, so only the first 5,000 files were indexed.");
-            }
-          } catch (filesErr) {
-            console.error("Unable to load indexed repository files list:", filesErr);
-          }
+        if (next.job.status !== "ready") {
+          setJob(next.job);
+          setStatus(`Indexing status: ${next.job.status}`);
+          return;
         }
+
+        // Load the results *before* marking the job ready: setting a terminal status
+        // re-runs this effect, whose cleanup would discard the in-flight responses.
+        const latest = await getLatestAnalysis(repositoryId);
+        let filesData: Awaited<ReturnType<typeof fetchAnalysisFiles>> | null = null;
+        try {
+          filesData = await fetchAnalysisFiles(latest.analysis.id);
+        } catch (filesErr) {
+          console.error("Unable to load indexed repository files list:", filesErr);
+        }
+        if (cancelled) return;
+
+        setAnalysis(latest.analysis);
+        setImpactReport(null);
+        if (filesData) {
+          setFiles(filesData.files);
+          setManifests(filesData.manifests);
+          setImportGraph(filesData.importGraph ?? null);
+        }
+        setStatus(
+          filesData?.truncated
+            ? "Analysis ready. This repository is very large, so only the first 5,000 files were indexed."
+            : "Analysis ready. Start with the read-first and fix-first actions below."
+        );
+        setJob(next.job);
       } catch (pollError) {
         if (!cancelled) handleApiError(pollError, "Unable to poll indexing status");
       }
@@ -108,16 +137,10 @@ export function App() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [auth, repositoryId, job?.status, handleApiError]);
-
-  function handleSignedIn(response: AuthResponse) {
-    setAuth(response);
-    localStorage.setItem(AUTH_KEY, JSON.stringify(response));
-    setStatus(`Signed in as ${response.user.email}`);
-  }
+  }, [user, repositoryId, job?.status, handleApiError]);
 
   async function submitRepo() {
-    if (!auth) {
+    if (!user) {
       setError("Sign in before indexing a repository.");
       return;
     }
@@ -125,7 +148,7 @@ export function App() {
     setIsSubmitting(true);
     setError(null);
     try {
-      const response = await startRepositoryIndex(repoUrl, auth.token);
+      const response = await startRepositoryIndex(repoUrl);
       setRepositoryId(response.repository.id);
       setJob(response.job);
       setStatus(`Indexing queued for ${repoUrl.replace(/^https?:\/\/(www\.)?github\.com\//, "")}.`);
@@ -140,6 +163,7 @@ export function App() {
     setAnalysis(demo.analysis);
     setFiles(demo.files);
     setManifests(demo.manifests);
+    setImportGraph(null);
     setRepoUrl(demo.url);
     setStatus(`Loaded demo repository: ${demo.title}`);
     setError(null);
@@ -154,14 +178,14 @@ export function App() {
       setImpactReport(buildDemoImpact(filePath, analysis.id));
       return;
     }
-    if (!auth) {
+    if (!user) {
       setError("Your session has ended. Sign in again to inspect this repository.");
       return;
     }
 
     setImpactLoading(true);
     try {
-      const result = await fetchImpact(analysis.id, filePath, auth.token);
+      const result = await fetchImpact(analysis.id, filePath);
       setImpactReport(result.impact);
     } catch (err) {
       // Never substitute canned demo numbers for a real repository.
@@ -207,13 +231,20 @@ export function App() {
           </div>
         </header>
 
-        <AuthPanel auth={auth} onSignedIn={handleSignedIn} onSignOut={() => signOut()} onError={setError} />
+        <AuthPanel
+          user={user}
+          checking={checkingSession}
+          onUserChange={setUser}
+          onSignOut={endSession}
+          onError={setError}
+          onNotice={setStatus}
+        />
 
         <RepoIngest
           repoUrl={repoUrl}
           onRepoUrlChange={setRepoUrl}
           onSubmit={submitRepo}
-          canSubmit={Boolean(auth) && !isSubmitting && !isJobLoading}
+          canSubmit={Boolean(user) && !isSubmitting && !isJobLoading}
           activeAnalysisId={analysis.id}
           onLoadDemo={loadDemo}
         />
@@ -263,6 +294,7 @@ export function App() {
             <WorkspaceTrees
               files={files}
               manifests={manifests}
+              importGraph={importGraph}
               architecture={analysis.architecture}
               fragileModules={analysis.fragileModules}
               entryPoints={analysis.entryPoints}
@@ -300,21 +332,4 @@ export function App() {
       {tourStep !== null && <OnboardingTour step={tourStep} onStepChange={setTourStep} onFinish={finishTour} />}
     </main>
   );
-}
-
-function loadAuth(): AuthResponse | null {
-  try {
-    const raw = localStorage.getItem(AUTH_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AuthResponse;
-    // Drop tokens that have already expired rather than failing on the first request.
-    const payload = JSON.parse(atob(parsed.token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    if (typeof payload.exp === "number" && payload.exp * 1000 < Date.now()) {
-      localStorage.removeItem(AUTH_KEY);
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
 }
