@@ -33,8 +33,9 @@ ENV NODE_ENV=production
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY apps/api/package.json ./apps/api/
+COPY apps/api/prisma ./apps/api/prisma/
 
-# Install only production dependencies
+# Install only production dependencies (includes the Prisma CLI for migrations)
 RUN npm ci --omit=dev
 
 # Copy compiled files
@@ -47,4 +48,6 @@ COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
 
 EXPOSE 4000
 WORKDIR /app/apps/api
-CMD ["node", "dist/server.js"]
+# Apply pending migrations, then start. `migrate deploy` is idempotent and takes an
+# advisory lock, so several replicas starting at once is safe.
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]
