@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import { buildImportGraph, extractImportSpecifiers, joinPath } from "./importGraph.js";
+
+function graphOf(sources: Record<string, string>, extraPaths: string[] = [], goMods: Record<string, string> = {}) {
+  const map = new Map(Object.entries(sources));
+  return buildImportGraph(map, [...Object.keys(sources), ...extraPaths], new Map(Object.entries(goMods)));
+}
+
+describe("extractImportSpecifiers", () => {
+  it("finds every JS/TS import form and ignores commented-out imports", () => {
+    const specs = extractImportSpecifiers(
+      "src/a.ts",
+      `
+      import x from "./x";
+      import type { Y } from './y';
+      import * as z from "./z";
+      import "./side-effect";
+      export { w } from "./w";
+      const lazy = await import("./lazy");
+      const req = require("./req");
+      // import nope from "./commented";
+      /* import nope2 from "./block"; */
+      const url = "https://example.com"; import after from "./after";
+      `
+    );
+    expect(specs.sort()).toEqual(["./after", "./lazy", "./req", "./side-effect", "./w", "./x", "./y", "./z"].sort());
+  });
+
+  it("parses multi-line python imports", () => {
+    const specs = extractImportSpecifiers("app/main.py", "from .models import (\n  User,\n)\nimport os, app.db\n");
+    expect(specs).toContain(".models");
+    expect(specs).toContain("app.db");
+    expect(specs).toContain("os");
+  });
+});
+
+describe("buildImportGraph", () => {
+  it("resolves TS relative imports, .js-suffixed ESM imports, index files and @/ aliases", () => {
+    const graph = graphOf(
+      {
+        "web/src/main.tsx": `import { App } from "./App"; import { api } from "@/lib/api"; import React from "react";`,
+        "web/src/App.tsx": `import { Button } from "./components";`,
+        "api/src/server.ts": `import { db } from "./db.js"; import { env } from "../config/env.js";`
+      },
+      ["web/package.json", "web/src/lib/api.ts", "web/src/components/index.ts", "api/src/db.ts", "api/config/env.ts"]
+    );
+
+    expect(graph["web/src/main.tsx"]).toEqual(["web/src/App.tsx", "web/src/lib/api.ts"]);
+    expect(graph["web/src/App.tsx"]).toEqual(["web/src/components/index.ts"]);
+    expect(graph["api/src/server.ts"]).toEqual(["api/config/env.ts", "api/src/db.ts"]);
+  });
+
+  it("resolves python relative, absolute and source-root imports", () => {
+    const graph = graphOf(
+      {
+        "src/app/main.py": "from .routes import users\nfrom app.db import session\nimport requests\n",
+        "src/app/routes/users.py": "from ..services.billing import charge\n"
+      },
+      ["src/app/__init__.py", "src/app/routes/__init__.py", "src/app/db.py", "src/app/services/billing.py"]
+    );
+
+    expect(graph["src/app/main.py"]).toEqual(["src/app/db.py", "src/app/routes/__init__.py", "src/app/routes/users.py"]);
+    expect(graph["src/app/routes/users.py"]).toEqual(["src/app/services/billing.py"]);
+  });
+
+  it("resolves go imports through go.mod module paths", () => {
+    const graph = graphOf(
+      {
+        "cmd/server/main.go": `package main\nimport (\n  "fmt"\n  "github.com/acme/ledger/internal/store"\n)\n`
+      },
+      ["internal/store/store.go", "internal/store/store_test.go", "go.mod"],
+      { "go.mod": "module github.com/acme/ledger\n\ngo 1.22\n" }
+    );
+
+    expect(graph["cmd/server/main.go"]).toEqual(["internal/store/store.go"]);
+  });
+
+  it("resolves rust mod declarations and crate paths", () => {
+    const graph = graphOf(
+      {
+        "src/main.rs": "mod handlers;\nuse crate::db::pool::Pool;\n",
+        "src/handlers.rs": "use super::db::Conn;\nmod auth;\n"
+      },
+      ["src/db/mod.rs", "src/db/pool.rs", "src/handlers/auth.rs"]
+    );
+
+    expect(graph["src/main.rs"]).toEqual(["src/db/pool.rs", "src/handlers.rs"]);
+    expect(graph["src/handlers.rs"]).toEqual(["src/db/mod.rs", "src/handlers/auth.rs"]);
+  });
+
+  it("resolves java imports by package path", () => {
+    const graph = graphOf(
+      { "src/main/java/com/acme/App.java": "import com.acme.billing.Invoice;\nimport java.util.List;\n" },
+      ["src/main/java/com/acme/billing/Invoice.java"]
+    );
+
+    expect(graph["src/main/java/com/acme/App.java"]).toEqual(["src/main/java/com/acme/billing/Invoice.java"]);
+  });
+});
+
+describe("joinPath", () => {
+  it("normalizes . and .. segments", () => {
+    expect(joinPath("a/b", "../c/./d")).toBe("a/c/d");
+    expect(joinPath("", "./x")).toBe("x");
+  });
+});

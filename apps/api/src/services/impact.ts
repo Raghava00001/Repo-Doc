@@ -1,52 +1,66 @@
 import type { ImpactEdge, ImpactReport, NormalizedRepoModel } from "@repo-doctor/shared";
 import type { DeterministicAnalysis } from "./analyzer.js";
-import { buildFileSignals } from "./risk.js";
+import { buildFileSignals, riskForSignal, testSubjectName, type FileSignal } from "./risk.js";
 
 /**
- * Build a lightweight dependency graph from the repo model.
- * Since we don't have AST-level import resolution, we use heuristic signals:
- *   1. Name-based coupling: files that reference another file's basename
- *   2. Co-change coupling: files that changed together in recent commits
- *   3. Domain coupling: files in the same directory
+ * Dependency graph for impact analysis.
+ *
+ * When the index carries a parsed import graph (sources were downloaded), edges are real
+ * imports. Older or oversized indexes fall back to the original heuristics: basename
+ * coupling plus co-change history.
  */
 
 export interface DependencyGraph {
-  /** Map from file path → set of files it likely depends on */
+  /** Map from file path → set of files it depends on */
   edges: Map<string, Set<string>>;
-  /** Map from file path → set of files that likely depend on it */
+  /** Map from file path → set of files that depend on it */
   reverseEdges: Map<string, Set<string>>;
   /** Map from file pair key → co-change count */
   coChangeMap: Map<string, number>;
+  /** Where the edges came from */
+  source: "imports" | "heuristic";
 }
 
 export function buildDependencyGraph(model: NormalizedRepoModel): DependencyGraph {
-  const sourcePaths = model.files
-    .filter((f) => isSourceFile(f.path))
-    .map((f) => f.path);
+  const sourcePaths = model.files.filter((f) => isSourceFile(f.path)).map((f) => f.path);
+  const sourceSet = new Set(sourcePaths);
 
   const edges = new Map<string, Set<string>>();
   const reverseEdges = new Map<string, Set<string>>();
-
-  // Initialize all source files
   for (const path of sourcePaths) {
     edges.set(path, new Set());
     reverseEdges.set(path, new Set());
   }
 
-  // Heuristic: if file A's basename appears in file B's path segments, A likely imports B or vice versa
-  for (const from of sourcePaths) {
-    const fromBase = baseName(from);
-    if (!fromBase || fromBase.length < 3) continue;
+  const addEdge = (from: string, to: string) => {
+    if (!edges.has(from)) edges.set(from, new Set());
+    if (!reverseEdges.has(to)) reverseEdges.set(to, new Set());
+    edges.get(from)!.add(to);
+    reverseEdges.get(to)!.add(from);
+  };
 
-    for (const to of sourcePaths) {
-      if (from === to) continue;
-      const toBase = baseName(to);
-      if (!toBase) continue;
+  const source: DependencyGraph["source"] = model.importGraph ? "imports" : "heuristic";
 
-      // If one file's basename is a substring of the other's path (excluding test files referencing source)
-      if (to.toLowerCase().includes(fromBase) && !isTestFile(to)) {
-        edges.get(from)?.add(to);
-        reverseEdges.get(to)?.add(from);
+  if (model.importGraph) {
+    for (const [from, targets] of Object.entries(model.importGraph)) {
+      for (const to of targets) addEdge(from, to);
+    }
+  } else {
+    // Heuristic: file A's basename appearing in file B's path suggests coupling.
+    // Bucket paths by every lowercase path token so each lookup is not a full scan.
+    const byToken = new Map<string, string[]>();
+    for (const path of sourcePaths) {
+      if (isTestFile(path)) continue;
+      for (const token of new Set(path.toLowerCase().split(/[/._-]+/))) {
+        if (!byToken.has(token)) byToken.set(token, []);
+        byToken.get(token)!.push(path);
+      }
+    }
+    for (const from of sourcePaths) {
+      const fromBase = baseName(from);
+      if (!fromBase || fromBase.length < 3) continue;
+      for (const to of byToken.get(fromBase) ?? []) {
+        if (to !== from) addEdge(from, to);
       }
     }
   }
@@ -54,7 +68,7 @@ export function buildDependencyGraph(model: NormalizedRepoModel): DependencyGrap
   // Co-change analysis
   const coChangeMap = new Map<string, number>();
   for (const commit of model.recentCommits) {
-    const changed = commit.filesChanged.filter((f) => sourcePaths.includes(f));
+    const changed = commit.filesChanged.filter((f) => sourceSet.has(f));
     for (let i = 0; i < changed.length; i++) {
       for (let j = i + 1; j < changed.length; j++) {
         const key = pairKey(changed[i], changed[j]);
@@ -63,14 +77,15 @@ export function buildDependencyGraph(model: NormalizedRepoModel): DependencyGrap
     }
   }
 
-  return { edges, reverseEdges, coChangeMap };
+  return { edges, reverseEdges, coChangeMap, source };
 }
 
 export function analyzeImpact(
   targetFile: string,
   model: NormalizedRepoModel,
-  analysis: DeterministicAnalysis,
-  graph: DependencyGraph
+  analysis: Pick<DeterministicAnalysis, "fragileModules">,
+  graph: DependencyGraph,
+  fileSignals: FileSignal[] = buildFileSignals(model)
 ): ImpactReport {
   const directDependents: ImpactEdge[] = [];
 
@@ -98,11 +113,11 @@ export function analyzeImpact(
 
   // 3. Co-changed files
   const allPaths = [...graph.edges.keys()];
-  for (const other of allPaths) {
-    if (other === targetFile) continue;
-    const key = pairKey(targetFile, other);
-    const count = graph.coChangeMap.get(key) ?? 0;
-    if (count > 0 && !importedBy.has(other) && !imports.has(other)) {
+  for (const [key, count] of graph.coChangeMap) {
+    const [a, b] = key.split("::");
+    const other = a === targetFile ? b : b === targetFile ? a : null;
+    if (!other) continue;
+    if (!importedBy.has(other) && !imports.has(other)) {
       directDependents.push({
         path: other,
         relationship: "co-changed",
@@ -129,26 +144,33 @@ export function analyzeImpact(
   // Sort by strength
   directDependents.sort((a, b) => b.strength - a.strength);
 
-  // Transitive: follow reverse edges one more level
+  // Transitive: breadth-first over reverse edges. Real import graphs are trustworthy
+  // enough to follow the whole chain; heuristic ones stop after one extra hop.
+  const maxDepth = graph.source === "imports" ? Infinity : 2;
   const transitiveSet = new Set<string>();
-  for (const dep of importedBy) {
-    const secondLevel = graph.reverseEdges.get(dep) ?? new Set();
-    for (const transitive of secondLevel) {
-      if (transitive !== targetFile && !importedBy.has(transitive)) {
-        transitiveSet.add(transitive);
+  const seen = new Set<string>([targetFile, ...importedBy]);
+  let frontier = [...importedBy];
+  for (let depth = 2; depth <= maxDepth && frontier.length > 0; depth++) {
+    const next: string[] = [];
+    for (const file of frontier) {
+      for (const caller of graph.reverseEdges.get(file) ?? []) {
+        if (seen.has(caller)) continue;
+        seen.add(caller);
+        transitiveSet.add(caller);
+        next.push(caller);
       }
     }
+    frontier = next;
   }
-  const transitiveFiles = [...transitiveSet].slice(0, 10);
+  const transitiveFiles = [...transitiveSet].sort().slice(0, 10);
 
-  // Impact radius = direct + transitive count
-  const impactRadius = directDependents.length + transitiveFiles.length;
+  // Impact radius counts every affected file, not just the ones listed
+  const impactRadius = directDependents.length + transitiveSet.size;
 
   // Breakage risk: combine the target file's own fragility with how many things depend on it
   const fragileModule = analysis.fragileModules.find((m) => m.path === targetFile);
-  const fileSignals = buildFileSignals(model);
   const targetSignal = fileSignals.find((s) => s.path === targetFile);
-  const selfRisk = fragileModule?.risk ?? (targetSignal ? Math.min(100, targetSignal.churn * 7 + targetSignal.imports * 4 + Math.floor(targetSignal.size / 80) + (targetSignal.hasTests ? 0 : 18)) : 30);
+  const selfRisk = fragileModule?.risk ?? (targetSignal ? riskForSignal(targetSignal) : 30);
   const couplingPenalty = Math.min(40, importedBy.size * 8);
   const breakageRisk = Math.min(100, selfRisk + couplingPenalty);
 
@@ -156,11 +178,10 @@ export function analyzeImpact(
   const testFiles = model.files
     .filter((f) => isTestFile(f.path))
     .map((f) => f.path);
-  const targetBase = baseName(targetFile) ?? "";
-  const nearbyTests = testFiles.filter((t) => {
-    const tLower = t.toLowerCase();
-    return tLower.includes(targetBase) || targetBase && tLower.includes(targetBase);
-  }).slice(0, 5);
+  const targetBase = baseName(targetFile);
+  const nearbyTests = testFiles
+    .filter((t) => testSubjectName(t) === targetBase || (graph.edges.get(t)?.has(targetFile) ?? false))
+    .slice(0, 5);
 
   // Likely updates: files most likely to need changes when this file changes
   const likelyUpdates = directDependents
@@ -235,11 +256,11 @@ function baseName(path: string): string {
 }
 
 function isSourceFile(path: string): boolean {
-  return /\.(ts|tsx|js|jsx|py|java|go|rs|rb|php|cs)$/.test(path) && !/node_modules|dist|build|coverage|vendor/.test(path);
+  return /\.(ts|tsx|js|jsx|mjs|cjs|py|java|kt|go|rs|rb|php|cs)$/.test(path) && !/(^|\/)(node_modules|dist|build|coverage|vendor|target)\//.test(path);
 }
 
 function isTestFile(path: string): boolean {
-  return /(\.(test|spec)\.|__tests__|\/test\/|\/tests\/)/i.test(path);
+  return /(\.(test|spec)\.|_test\.(go|py)$|(^|\/)test_[^/]+\.py$|__tests__|(^|\/)tests?\/)/i.test(path);
 }
 
 function pairKey(a: string, b: string): string {

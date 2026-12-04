@@ -1,15 +1,44 @@
 import "dotenv/config";
 import { z } from "zod";
 
-const schema = z.object({
-  API_PORT: z.coerce.number().default(4000),
-  DATABASE_URL: z.string().default("postgresql://repo_doctor:repo_doctor@localhost:5432/repo_doctor?schema=public"),
-  REDIS_URL: z.string().optional(),
-  JWT_SECRET: z.string().default("dev-secret-change-before-production"),
-  OPENAI_API_KEY: z.string().optional(),
-  GEMINI_API_KEY: z.string().optional(),
-  GITHUB_TOKEN: z.string().optional(),
-  WEB_ORIGIN: z.string().default("http://localhost:5173")
+const DEV_JWT_SECRET = "dev-secret-change-before-production";
+
+const schema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    API_PORT: z.coerce.number().default(4000),
+    DATABASE_URL: z.string().default("postgresql://repo_doctor:repo_doctor@localhost:5432/repo_doctor?schema=public"),
+    REDIS_URL: z.string().optional(),
+    JWT_SECRET: z.string().default(DEV_JWT_SECRET),
+    OPENAI_API_KEY: z.string().optional(),
+    GEMINI_API_KEY: z.string().optional(),
+    GITHUB_TOKEN: z.string().optional(),
+    /** Comma-separated list of allowed browser origins. */
+    WEB_ORIGIN: z.string().default("http://localhost:5173"),
+    /** Set when running behind a reverse proxy (nginx, a load balancer) so client IPs are read correctly. */
+    TRUST_PROXY: z
+      .string()
+      .optional()
+      .transform((value) => value === "true" || value === "1")
+  })
+  .superRefine((value, ctx) => {
+    if (value.NODE_ENV !== "production") return;
+    if (value.JWT_SECRET === DEV_JWT_SECRET || value.JWT_SECRET.length < 32) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["JWT_SECRET"],
+        message: "JWT_SECRET must be set to a random value of at least 32 characters in production"
+      });
+    }
+  });
+
+export const env = schema.parse({
+  ...process.env,
+  // Treat empty strings from .env templates as "not set".
+  OPENAI_API_KEY: process.env.OPENAI_API_KEY || undefined,
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY || undefined,
+  GITHUB_TOKEN: process.env.GITHUB_TOKEN || undefined,
+  REDIS_URL: process.env.REDIS_URL || undefined
 });
 
-export const env = schema.parse(process.env);
+export const allowedOrigins = env.WEB_ORIGIN.split(",").map((origin) => origin.trim()).filter(Boolean);

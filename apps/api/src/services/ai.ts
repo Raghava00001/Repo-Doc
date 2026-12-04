@@ -1,9 +1,10 @@
 import OpenAI from "openai";
 import type { NormalizedRepoModel } from "@repo-doctor/shared";
 import { env } from "../config/env.js";
+import { logger } from "../logger.js";
 import type { DeterministicAnalysis } from "./analyzer.js";
 
-const openaiClient = env.OPENAI_API_KEY ? new OpenAI({ apiKey: env.OPENAI_API_KEY }) : null;
+const openaiClient = env.OPENAI_API_KEY ? new OpenAI({ apiKey: env.OPENAI_API_KEY, timeout: 30_000, maxRetries: 1 }) : null;
 
 export interface AiReport {
   explanation: string;
@@ -16,10 +17,12 @@ export async function generateAiReport(model: NormalizedRepoModel, analysis: Det
   if (env.GEMINI_API_KEY) {
     try {
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${env.GEMINI_API_KEY}`,
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          // Key in a header, not the query string, so it never lands in proxy or access logs.
+          headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+          signal: AbortSignal.timeout(30_000),
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { maxOutputTokens: 1000 }
@@ -27,7 +30,9 @@ export async function generateAiReport(model: NormalizedRepoModel, analysis: Det
         }
       );
 
-      if (response.ok) {
+      if (!response.ok) {
+        logger.warn({ status: response.status }, "Gemini API returned an error, falling back");
+      } else {
         const data = await response.json();
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (text) {
@@ -35,7 +40,7 @@ export async function generateAiReport(model: NormalizedRepoModel, analysis: Det
         }
       }
     } catch (err) {
-      console.error("Gemini API call failed, falling back...", err);
+      logger.warn({ err }, "Gemini API call failed, falling back");
     }
   }
 
@@ -53,7 +58,7 @@ export async function generateAiReport(model: NormalizedRepoModel, analysis: Det
         return { explanation: text.slice(0, 1400) };
       }
     } catch (err) {
-      console.error("OpenAI API call failed, falling back...", err);
+      logger.warn({ err }, "OpenAI API call failed, falling back");
     }
   }
 

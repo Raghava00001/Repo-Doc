@@ -1,4 +1,5 @@
 import type { RepoAnalysis } from "@repo-doctor/shared";
+import { cache } from "../cache.js";
 import { db } from "../db.js";
 import { logger } from "../logger.js";
 import { generateAiReport } from "./ai.js";
@@ -25,6 +26,13 @@ export async function createRepositoryIndex(userId: string, url: string) {
     }
   });
 
+  // Re-submitting a repo that is already being indexed returns the running job.
+  const activeJob = await db.indexJob.findFirst({
+    where: { repositoryId: repository.id, status: { in: [...ACTIVE_STATUSES] } },
+    orderBy: { createdAt: "desc" }
+  });
+  if (activeJob) return { repository, job: activeJob };
+
   const job = await db.indexJob.create({
     data: {
       repositoryId: repository.id,
@@ -36,9 +44,31 @@ export async function createRepositoryIndex(userId: string, url: string) {
   return { repository, job };
 }
 
-export const indexQueue = new BackgroundJobQueue<{ repositoryId: string; jobId: string; url: string }>("repo-index", async (payload) => {
-  await runIndexingJob(payload.repositoryId, payload.jobId, payload.url);
-});
+const ACTIVE_STATUSES = ["queued", "fetching", "modeling", "scoring", "summarizing"] as const;
+
+export function latestAnalysisCacheKey(userId: string, repositoryId: string) {
+  return `analysis:${userId}:${repositoryId}`;
+}
+
+/**
+ * Jobs live in an in-process queue, so a restart drops them. Mark anything left
+ * mid-flight as failed so the UI stops polling and the user can retry.
+ */
+export async function recoverInterruptedJobs() {
+  const result = await db.indexJob.updateMany({
+    where: { status: { in: [...ACTIVE_STATUSES] } },
+    data: { status: "failed", error: "Indexing was interrupted by a server restart. Please try again." }
+  });
+  return result.count;
+}
+
+export const indexQueue = new BackgroundJobQueue<{ repositoryId: string; jobId: string; url: string }>(
+  "repo-index",
+  async (payload) => {
+    await runIndexingJob(payload.repositoryId, payload.jobId, payload.url);
+  },
+  2
+);
 
 export async function runIndexingJob(repositoryId: string, jobId: string, url: string) {
   try {
@@ -78,7 +108,7 @@ export async function runIndexingJob(repositoryId: string, jobId: string, url: s
       }
     });
 
-    await db.repository.update({
+    const repository = await db.repository.update({
       where: { id: repositoryId },
       data: {
         defaultBranch: model.metadata.defaultBranch,
@@ -86,6 +116,7 @@ export async function runIndexingJob(repositoryId: string, jobId: string, url: s
       }
     });
     await db.indexJob.update({ where: { id: jobId }, data: { status: "ready" } });
+    await cache.del(latestAnalysisCacheKey(repository.ownerId, repositoryId));
     return toSharedAnalysis(analysis);
   } catch (error) {
     logger.error({ error, repositoryId, jobId }, "repository indexing failed");

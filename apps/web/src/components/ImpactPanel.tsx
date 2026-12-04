@@ -1,5 +1,6 @@
 import { AlertTriangle, ArrowRight, FileCode2, GitBranch, TestTube, X, Zap } from "lucide-react";
 import type { ImpactReport } from "@repo-doctor/shared";
+import { Markdown } from "./Markdown";
 
 interface ImpactPanelProps {
   impact: ImpactReport;
@@ -58,7 +59,7 @@ export function ImpactPanel({ impact, onClose }: ImpactPanelProps) {
         </div>
 
         <div className="impact-explanation">
-          <p>{impact.explanation}</p>
+          <Markdown text={impact.explanation} />
         </div>
 
         {impact.directDependents.length > 0 && (
