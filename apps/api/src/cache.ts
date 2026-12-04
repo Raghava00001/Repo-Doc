@@ -2,7 +2,7 @@ import { Redis } from "ioredis";
 import { env } from "./config/env.js";
 
 const memoryCache = new Map<string, { value: string; expiresAt: number }>();
-const redis = env.REDIS_URL ? new Redis(env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 }) : null;
+export const redis = env.REDIS_URL ? new Redis(env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 }) : null;
 
 export const cache = {
   async get<T>(key: string): Promise<T | null> {

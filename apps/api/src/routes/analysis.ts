@@ -52,6 +52,8 @@ analysisRouter.get("/:id/files", async (req, res) => {
   res.json({
     files: index.model.files,
     manifests: index.model.manifests,
-    truncated: index.model.truncated ?? false
+    truncated: index.model.truncated ?? false,
+    // Parsed imports for the Dependency Paths view; null for pre-1.1 indexes.
+    importGraph: index.model.importGraph ?? null
   });
 });

@@ -23,6 +23,8 @@ model User {
   name         String
   passwordHash String
   role         String       @default("member")
+  /// GitHub personal access token, AES-256-GCM encrypted (see src/crypto.ts). Needed to index private repos.
+  githubTokenEnc String?
   createdAt    DateTime     @default(now())
   repositories Repository[]
 }
@@ -84,8 +86,14 @@ model IndexJob {
   repository   Repository @relation(fields: [repositoryId], references: [id])
   status       JobStatus  @default(queued)
   error        String?
+  /// How many times a worker has claimed this job.
+  attempts     Int        @default(0)
+  /// Worker lease: set when claimed and refreshed while running. A stale lease means the worker died.
+  lockedAt     DateTime?
+  lockedBy     String?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
   @@index([repositoryId, createdAt])
+  @@index([status, createdAt])
 }

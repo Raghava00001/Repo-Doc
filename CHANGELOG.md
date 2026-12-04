@@ -27,6 +27,17 @@ All notable changes to the **Repo Doctor** project are documented here. Repo Doc
 * Impact failures on real repositories show an error instead of silently displaying demo numbers. Expired sessions sign out cleanly. No more prefilled demo password.
 * AI explanations and impact notes render their markdown (headings, bold, quotes) safely.
 
+### Production readiness
+* **Private repositories need the user's own GitHub token.** The shared server token can only read public repositories, so users can no longer index each other's private code through it. Tokens are verified with GitHub and stored AES-256-GCM encrypted (`TOKEN_ENCRYPTION_KEY`, or a key derived from `JWT_SECRET`).
+* **httpOnly cookie sessions** replace tokens in `localStorage`. Cookie writes require an `X-Requested-With` header (CSRF). Bearer tokens remain available to API clients via `issueToken`. Session cookies and tokens are redacted from logs.
+* **Committed database migrations**, applied automatically on container start (`prisma migrate deploy`). v1.0 databases: run `prisma migrate resolve --applied 20260608000000_init` once.
+* **Durable, multi-instance job queue** on PostgreSQL (`FOR UPDATE SKIP LOCKED`) with leases and heartbeats: jobs survive restarts, crashed workers' jobs are retried up to 3 times. Timestamps are handled in UTC regardless of the database session time zone.
+* **Rate limits shared through Redis** when configured, falling back to per-process counting.
+* **Import resolution** now covers `tsconfig`/`jsconfig` `paths` and `baseUrl` (JSONC supported) and monorepo workspace packages by name.
+* The **Dependency Paths** tree uses the parsed import graph and says when it is showing estimates.
+* Fixed: a finished index could stay on the previous dashboard because the poller discarded the loaded analysis.
+* Stylesheet split into 11 ordered files; frontend test suite (Vitest + Testing Library) added. CI runs real-PostgreSQL integration tests. 41 → 69 tests.
+
 ### Tooling
 * ESLint (flat config) added; CI now runs lint, typecheck, **tests** and build. Placeholder route tests replaced with HTTP-level tests. 23 → 41 tests.
 

@@ -4,11 +4,21 @@ import { db } from "../db.js";
 import { logger } from "../logger.js";
 import { generateAiReport } from "./ai.js";
 import { analyzeRepository } from "./analyzer.js";
-import { BackgroundJobQueue } from "./jobQueue.js";
-import { ingestRepository, parseGitHubUrl } from "./repoIngestion.js";
+import { decryptSecret } from "../crypto.js";
+import { JobWorker, type ClaimedJob } from "./jobQueue.js";
+import { assertRepositoryAccess, ingestRepository, parseGitHubUrl } from "./repoIngestion.js";
+
+/** The user's own GitHub token, if they saved one. */
+async function githubTokenFor(userId: string) {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { githubTokenEnc: true } });
+  return user?.githubTokenEnc ? decryptSecret(user.githubTokenEnc) : null;
+}
 
 export async function createRepositoryIndex(userId: string, url: string) {
   const { owner, repo } = parseGitHubUrl(url);
+  // Fail fast (404/403) before queuing work the user isn't allowed to do.
+  await assertRepositoryAccess(url, { userToken: await githubTokenFor(userId) });
+
   const repository = await db.repository.upsert({
     where: {
       ownerId_url: {
@@ -40,7 +50,7 @@ export async function createRepositoryIndex(userId: string, url: string) {
     }
   });
 
-  indexQueue.enqueue(job.id, { repositoryId: repository.id, jobId: job.id, url });
+  indexWorker.kick();
   return { repository, job };
 }
 
@@ -50,30 +60,15 @@ export function latestAnalysisCacheKey(userId: string, repositoryId: string) {
   return `analysis:${userId}:${repositoryId}`;
 }
 
-/**
- * Jobs live in an in-process queue, so a restart drops them. Mark anything left
- * mid-flight as failed so the UI stops polling and the user can retry.
- */
-export async function recoverInterruptedJobs() {
-  const result = await db.indexJob.updateMany({
-    where: { status: { in: [...ACTIVE_STATUSES] } },
-    data: { status: "failed", error: "Indexing was interrupted by a server restart. Please try again." }
-  });
-  return result.count;
-}
+export const indexWorker = new JobWorker(async (job: ClaimedJob) => {
+  const repository = await db.repository.findUniqueOrThrow({ where: { id: job.repositoryId } });
+  await runIndexingJob(repository.id, job.id, repository.url, repository.ownerId);
+});
 
-export const indexQueue = new BackgroundJobQueue<{ repositoryId: string; jobId: string; url: string }>(
-  "repo-index",
-  async (payload) => {
-    await runIndexingJob(payload.repositoryId, payload.jobId, payload.url);
-  },
-  2
-);
-
-export async function runIndexingJob(repositoryId: string, jobId: string, url: string) {
+export async function runIndexingJob(repositoryId: string, jobId: string, url: string, ownerId: string) {
   try {
     await db.indexJob.update({ where: { id: jobId }, data: { status: "fetching" } });
-    const model = await ingestRepository(url);
+    const model = await ingestRepository(url, { userToken: await githubTokenFor(ownerId) });
 
     await db.indexJob.update({ where: { id: jobId }, data: { status: "scoring" } });
     const deterministic = analyzeRepository(model);

@@ -20,7 +20,8 @@ export function createApp() {
   app.disable("x-powered-by");
   app.use(helmet());
   app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === "/health" } }));
-  app.use(cors({ origin: allowedOrigins }));
+  // credentials: the web app authenticates with an httpOnly session cookie.
+  app.use(cors({ origin: allowedOrigins, credentials: true }));
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/health", async (_req, res) => {

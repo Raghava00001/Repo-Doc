@@ -1,0 +1,84 @@
+/* Responsive tweaks for trees and tour, button cards, markdown */
+
+/* ========================================
+   Responsive Tweaks for Trees & Tour
+   ======================================== */
+@media (max-width: 1024px) {
+  .guide-steps-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .guide-steps-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .trees-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  
+  .trees-tabs-bar {
+    overflow-x: auto;
+    padding-bottom: 6px;
+  }
+}
+
+
+
+
+/* ========================================
+   Clickable cards rendered as <button>
+   ======================================== */
+.reading-list > button,
+.risk-table > button,
+.edge-list > button {
+  width: 100%;
+  text-align: left;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.reading-list > button:focus-visible,
+.risk-table > button:focus-visible,
+.edge-list > button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.risk-table .risk-reasons {
+  color: var(--color-amber);
+  font-size: 0.75rem;
+}
+
+/* ========================================
+   Markdown (AI explanation, impact notes)
+   ======================================== */
+.markdown h4 {
+  margin: 16px 0 6px;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.markdown h4:first-child {
+  margin-top: 0;
+}
+
+.markdown p,
+.markdown ul {
+  margin: 0 0 10px;
+}
+
+.markdown blockquote {
+  margin: 0 0 10px;
+  padding: 6px 12px;
+  border-left: 3px solid var(--color-primary);
+  color: var(--text-secondary);
+}
+
+.markdown code {
+  font-family: monospace;
+  font-size: 0.85em;
+}

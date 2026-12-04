@@ -11,7 +11,7 @@ export const repositoriesRouter = Router();
 repositoriesRouter.use(requireAuth);
 
 // Each index costs dozens of GitHub API calls; cap it per user.
-const indexLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30 });
+const indexLimiter = rateLimit({ name: "index", windowMs: 60 * 60 * 1000, max: 30 });
 
 repositoriesRouter.get("/", async (req, res) => {
   const repositories = await db.repository.findMany({

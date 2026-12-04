@@ -5,8 +5,41 @@ import { env } from "../config/env.js";
 import { logger } from "../logger.js";
 import { buildImportGraph, isParseableSource } from "./importGraph.js";
 import { extractTarGz } from "./tarball.js";
+import { HttpError } from "../httpError.js";
 
-const octokit = new Octokit({ auth: env.GITHUB_TOKEN || undefined });
+export interface GitHubAccess {
+  /** The requesting user's own token. When absent the server token is used, for public repos only. */
+  userToken?: string | null;
+}
+
+function githubClient(access: GitHubAccess) {
+  return new Octokit({ auth: access.userToken || env.GITHUB_TOKEN || undefined, request: { timeout: 60_000 } });
+}
+
+/**
+ * Look the repository up with the caller's credentials and enforce the access rule:
+ * the shared server token may only ever read public repositories. Private repos need the
+ * user's own token, so one user can never index another's private code through the server.
+ */
+export async function assertRepositoryAccess(url: string, access: GitHubAccess) {
+  const { owner, repo } = parseGitHubUrl(url);
+  try {
+    const response = await withRetry(() => githubClient(access).repos.get({ owner, repo }));
+    if (response.data.private && !access.userToken) {
+      throw new HttpError(403, "This is a private repository. Add your own GitHub token in Settings to index it.");
+    }
+    return response.data;
+  } catch (error: any) {
+    if (error instanceof HttpError) throw error;
+    if (error?.status === 404) {
+      throw new HttpError(404, access.userToken
+        ? "Repository not found, or your GitHub token cannot access it."
+        : "Repository not found. If it is private, add your own GitHub token in Settings.");
+    }
+    if (error?.status === 401) throw new HttpError(400, "Your saved GitHub token was rejected by GitHub. Update it in Settings.");
+    throw error;
+  }
+}
 
 async function withRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 500): Promise<T> {
   try {
@@ -57,9 +90,12 @@ export function parseGitHubUrl(url: string) {
   return { owner, repo: repo.replace(/\.git$/, "") };
 }
 
-export async function ingestRepository(url: string): Promise<NormalizedRepoModel> {
+export async function ingestRepository(url: string, access: GitHubAccess = {}): Promise<NormalizedRepoModel> {
   const { owner, repo } = parseGitHubUrl(url);
-  const repository = await withRetry(() => octokit.repos.get({ owner, repo }));
+  const octokit = githubClient(access);
+  // Re-checked here as well as at submit time: visibility can change while a job waits.
+  const repositoryData = await assertRepositoryAccess(url, access);
+  const repository = { data: repositoryData };
   const defaultBranch = repository.data.default_branch;
   const branch = await withRetry(() => octokit.repos.getBranch({ owner, repo, branch: defaultBranch }));
   const headSha = branch.data.commit.sha;
@@ -74,9 +110,9 @@ export async function ingestRepository(url: string): Promise<NormalizedRepoModel
     .slice(0, MAX_FILES);
   const truncated = Boolean(tree.data.truncated) || blobs.length > MAX_FILES;
 
-  const sources = await fetchSources(owner, repo, headSha, repository.data.size, files);
-  const commits = await fetchRecentCommits(owner, repo);
-  const manifests = await fetchDependencyManifests(owner, repo, files, sources);
+  const sources = await fetchSources(octokit, owner, repo, headSha, repository.data.size, files);
+  const commits = await fetchRecentCommits(octokit, owner, repo, Boolean(access.userToken || env.GITHUB_TOKEN));
+  const manifests = await fetchDependencyManifests(octokit, owner, repo, files, sources);
   const importGraph = sources ? buildGraphFromSources(sources, files) : undefined;
 
   const metadata: RepoMetadata = {
@@ -99,7 +135,7 @@ export async function ingestRepository(url: string): Promise<NormalizedRepoModel
  * and manifests). Returns null when the repo is too large or the download fails, in
  * which case analysis falls back to path heuristics.
  */
-async function fetchSources(owner: string, repo: string, ref: string, repoSizeKb: number, files: RepoFile[]) {
+async function fetchSources(octokit: Octokit, owner: string, repo: string, ref: string, repoSizeKb: number, files: RepoFile[]) {
   if (repoSizeKb > MAX_REPO_SIZE_KB) {
     logger.warn({ owner, repo, repoSizeKb }, "repository too large for source download; using heuristic graph");
     return null;
@@ -107,7 +143,7 @@ async function fetchSources(owner: string, repo: string, ref: string, repoSizeKb
 
   const wanted = new Set(
     files
-      .filter((file) => isDependencyManifest(file.path) || (isParseableSource(file.path) && file.size <= MAX_SOURCE_FILE_BYTES))
+      .filter((file) => isDependencyManifest(file.path) || isResolverConfig(file.path) || (isParseableSource(file.path) && file.size <= MAX_SOURCE_FILE_BYTES))
       .slice(0, MAX_SOURCE_FILES)
       .map((file) => file.path)
   );
@@ -123,19 +159,28 @@ async function fetchSources(owner: string, repo: string, ref: string, repoSizeKb
   }
 }
 
+function isResolverConfig(path: string) {
+  return /(^|\/)(tsconfig[\w.-]*|jsconfig)\.json$/.test(path) && !/(^|\/)node_modules\//.test(path);
+}
+
 function buildGraphFromSources(sources: Map<string, string>, files: RepoFile[]) {
   const code = new Map<string, string>();
   const goMods = new Map<string, string>();
+  const tsConfigs = new Map<string, string>();
+  const packageJsons = new Map<string, string>();
   for (const [path, content] of sources) {
-    if (path === "go.mod" || path.endsWith("/go.mod")) goMods.set(path, content);
+    const name = path.split("/").pop();
+    if (name === "go.mod") goMods.set(path, content);
+    else if (name === "package.json") packageJsons.set(path, content);
+    else if (isResolverConfig(path)) tsConfigs.set(path, content);
     else if (isParseableSource(path)) code.set(path, content);
   }
-  return buildImportGraph(code, files.map((file) => file.path), goMods);
+  return buildImportGraph(code, files.map((file) => file.path), { goMods, tsConfigs, packageJsons });
 }
 
-async function fetchRecentCommits(owner: string, repo: string): Promise<RecentCommit[]> {
+async function fetchRecentCommits(octokit: Octokit, owner: string, repo: string, authenticated: boolean): Promise<RecentCommit[]> {
   // Each commit's file list costs one API call; authenticated tokens can afford more history.
-  const depth = env.GITHUB_TOKEN ? 30 : 8;
+  const depth = authenticated ? 30 : 8;
   const commits = await withRetry(() => octokit.repos.listCommits({ owner, repo, per_page: depth }));
   return mapWithConcurrency(commits.data.slice(0, depth), 5, async (commit) => {
     const details = await withRetry(() => octokit.repos.getCommit({ owner, repo, ref: commit.sha }));
@@ -150,6 +195,7 @@ async function fetchRecentCommits(owner: string, repo: string): Promise<RecentCo
 }
 
 async function fetchDependencyManifests(
+  octokit: Octokit,
   owner: string,
   repo: string,
   files: RepoFile[],
@@ -157,13 +203,13 @@ async function fetchDependencyManifests(
 ): Promise<DependencyManifest[]> {
   const manifestFiles = files.filter((file) => isDependencyManifest(file.path)).slice(0, 40);
   const manifests = await mapWithConcurrency(manifestFiles, 5, async (file) => {
-    const content = sources?.get(file.path) ?? (await fetchTextFile(owner, repo, file.path));
+    const content = sources?.get(file.path) ?? (await fetchTextFile(octokit, owner, repo, file.path));
     return parseManifest(file.path, content);
   });
   return manifests.filter(Boolean) as DependencyManifest[];
 }
 
-async function fetchTextFile(owner: string, repo: string, path: string) {
+async function fetchTextFile(octokit: Octokit, owner: string, repo: string, path: string) {
   const response = await withRetry(() => octokit.repos.getContent({ owner, repo, path }));
   if (Array.isArray(response.data) || response.data.type !== "file") return "";
   return Buffer.from(response.data.content, "base64").toString("utf8");

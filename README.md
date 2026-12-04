@@ -130,18 +130,19 @@ Repo Doctor is organized as a TypeScript monorepo using npm workspaces:
 ## 🚀 Getting Started (Local Setup)
 
 ### 1. Configure Environment
-Copy the example environment file into the API workspace:
+Copy the example environment file:
 ```bash
-cp apps/api/.env.example apps/api/.env
+cp .env.example apps/api/.env
 ```
 
 Ensure your `.env` contains the required keys:
 ```env
-PORT=4000
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/repodoctor?schema=public"
+API_PORT=4000
+DATABASE_URL="postgresql://repo_doctor:repo_doctor@localhost:5432/repo_doctor?schema=public"
 REDIS_URL="redis://localhost:6379"
 
-# (Optional) GitHub API credentials for scanning public/private repos without strict rate limits
+# (Optional) Server-wide GitHub token. Raises rate limits for PUBLIC repositories only:
+# it is never used to read private repositories (see "Private repositories" below).
 GITHUB_TOKEN="your_github_personal_access_token"
 
 # (Optional) AI Summarization Keys
@@ -162,11 +163,12 @@ docker compose up -d
 # Install workspace dependencies
 npm install
 
-# Generate the Prisma client & run migrations
+# Generate the Prisma client & apply the committed migrations
 npm run db:generate
-npm run db:migrate
+npm run db:deploy
 
-# Run unit and integration tests
+# Run the test suites (set TEST_DATABASE_URL to a disposable database to include
+# the real-PostgreSQL integration tests)
 npm test
 
 # Boot the API server and Web client simultaneously
@@ -177,6 +179,11 @@ npm run dev
 * **API Server**: `http://localhost:4000`
 * **API Health Check**: `http://localhost:4000/health`
 
+Changing `schema.prisma`? Create a migration with `npm run db:migrate -- --name <change>` and commit it.
+
+### 3. Private repositories
+Each user indexes private repositories with **their own** GitHub token: sign in, choose **Add GitHub token**, and paste a token with read access to the repositories you need. Tokens are verified with GitHub and stored AES-256-GCM encrypted. Without one, only public repositories can be indexed, so one user can never read another's private code through the server's token.
+
 ---
 
 ## 🐳 Production Deployment (Docker Compose)
@@ -184,10 +191,16 @@ npm run dev
 You can launch a fully orchestrated, production-grade instance of Repo Doctor (complete with databases, caching layers, static asset servers, and the Express API) in seconds.
 
 ### 1. Build and Start Orchestration
-Run the following command at the root:
+Set the required secrets, then start the stack. Migrations are applied automatically when the API container starts.
 ```bash
+export JWT_SECRET="$(openssl rand -hex 32)"
+export POSTGRES_PASSWORD="$(openssl rand -hex 16)"
 docker compose -f docker-compose.prod.yml up -d --build
 ```
+
+> [!IMPORTANT]
+> **Upgrading a v1.0 database** (created before migrations were committed): mark the baseline as applied once, then deploy:
+> `npx prisma migrate resolve --applied 20260608000000_init && npx prisma migrate deploy` (from `apps/api`).
 
 ### 2. Verify Release Ports
 * **Production Web App (Nginx)**: `http://localhost` (Port 80)
