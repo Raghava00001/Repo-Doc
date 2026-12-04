@@ -72,11 +72,56 @@ function extractGo(text: string): string[] {
   return [...specs];
 }
 
+const RUST_STD_CRATES = new Set(["std", "core", "alloc", "proc_macro", "test"]);
+
 function extractRust(text: string): string[] {
   const specs = new Set<string>();
   for (const match of text.matchAll(/^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/gm)) specs.add(`mod:${match[1]}`);
-  for (const match of text.matchAll(/\buse\s+((?:crate|super|self)(?:::\w+)+)/g)) specs.add(match[1]);
+  for (const match of text.matchAll(/\buse\s+(::)?([\w:{}\s,*]+?)\s*;/g)) {
+    for (const path of expandRustUse(match[2])) {
+      const head = path.split("::")[0];
+      if (head === "crate" || head === "self" || head === "super") specs.add(path);
+      else if (!RUST_STD_CRATES.has(head)) specs.add(`ext:${path}`); // another crate, maybe in this workspace
+    }
+  }
+  for (const match of text.matchAll(/\bextern\s+crate\s+(\w+)/g)) {
+    if (!RUST_STD_CRATES.has(match[1])) specs.add(`ext:${match[1]}`);
+  }
   return [...specs];
+}
+
+/** Expand `a::{b, c::{d, e}, self}` into ["a::b", "a::c::d", "a::c::e", "a"]. */
+export function expandRustUse(tree: string): string[] {
+  const text = tree.replace(/\s+as\s+\w+/g, "").replace(/\s+/g, "");
+  const open = text.indexOf("{");
+  if (open === -1) {
+    const path = text.replace(/::\*$/, "").replace(/::self$/, "");
+    return path ? [path] : [];
+  }
+  const prefix = text.slice(0, open); // includes trailing "::" when present
+  let depth = 0;
+  let close = -1;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) {
+      close = i;
+      break;
+    }
+  }
+  if (close === -1) return [];
+  const items: string[] = [];
+  let start = open + 1;
+  depth = 0;
+  for (let i = open + 1; i < close; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}") depth--;
+    else if (text[i] === "," && depth === 0) {
+      items.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  items.push(text.slice(start, close));
+  return items.filter(Boolean).flatMap((item) => (item === "self" ? expandRustUse(prefix.replace(/::$/, "")) : expandRustUse(prefix + item)));
 }
 
 function extractJvm(text: string): string[] {
@@ -112,6 +157,8 @@ interface ResolverIndex {
   tsConfigs: TsPathConfig[];
   /** Workspace package name -> its directory and entry candidates (monorepos) */
   workspacePackages: Map<string, { dir: string; entries: string[] }>;
+  /** Rust crate name (dashes as underscores) -> its library root file */
+  rustCrates: Map<string, string>;
 }
 
 interface TsPathConfig {
@@ -130,6 +177,8 @@ export interface ImportGraphConfigFiles {
   tsConfigs?: Map<string, string>;
   /** package.json files: path -> content */
   packageJsons?: Map<string, string>;
+  /** Cargo.toml files: path -> content */
+  cargoTomls?: Map<string, string>;
 }
 
 export function buildImportGraph(sources: Map<string, string>, allPaths: string[], configs: ImportGraphConfigFiles = {}): ImportGraph {
@@ -205,7 +254,35 @@ function buildIndex(allPaths: string[], configs: ImportGraphConfigFiles): Resolv
     workspacePackages.set(pkg.name, { dir, entries });
   }
 
-  return { files, pyModules, pyByLastSegment, jvmByName, goDirs, goModules, packageRoots, tsConfigs, workspacePackages };
+  const rustCrates = new Map<string, string>();
+  for (const [path, content] of configs.cargoTomls ?? new Map<string, string>()) {
+    const crate = parseCargoToml(content);
+    if (!crate) continue;
+    const libFile = joinPath(dirOf(path), crate.libPath ?? "src/lib.rs");
+    if (files.has(libFile)) rustCrates.set(crate.name.replace(/-/g, "_"), libFile);
+  }
+
+  return { files, pyModules, pyByLastSegment, jvmByName, goDirs, goModules, packageRoots, tsConfigs, workspacePackages, rustCrates };
+}
+
+/** Just enough TOML to read `[package] name` and `[lib] path`. */
+export function parseCargoToml(content: string): { name: string; libPath: string | null } | null {
+  let section = "";
+  let name: string | null = null;
+  let libPath: string | null = null;
+  for (const raw of content.split("\n")) {
+    const line = raw.replace(/#.*$/, "").trim();
+    const header = line.match(/^\[([^\]]+)\]$/);
+    if (header) {
+      section = header[1].trim();
+      continue;
+    }
+    const kv = line.match(/^(\w+)\s*=\s*"([^"]*)"/);
+    if (!kv) continue;
+    if (section === "package" && kv[1] === "name") name = kv[2];
+    if (section === "lib" && kv[1] === "path") libPath = kv[2];
+  }
+  return name ? { name, libPath } : null;
 }
 
 function parseTsConfig(path: string, content: string): TsPathConfig | null {
@@ -388,23 +465,39 @@ function resolveRust(from: string, spec: string, index: ResolverIndex): string |
 
   if (spec.startsWith("mod:")) return tryModule(childDir, [spec.slice(4)]);
 
+  if (spec.startsWith("ext:")) {
+    // Another crate in the same workspace: `use grep_searcher::sink::Sink`.
+    const [crateName, ...segments] = spec.slice(4).split("::");
+    const libFile = index.rustCrates.get(crateName);
+    if (!libFile) return null; // third-party crate
+    return (segments.length ? tryModule(dirOf(libFile), segments) : null) ?? libFile;
+  }
+
   const [head, ...segments] = spec.split("::");
   if (head === "crate") {
     const crateRoot = findCrateRoot(from, index);
     return crateRoot === null ? null : tryModule(crateRoot, segments);
   }
   if (head === "self") return tryModule(childDir, segments);
-  if (head === "super") return tryModule(ownsDir ? dirOf(fromDir) : fromDir, segments);
+  if (head === "super") {
+    // super::super::x walks up one module per `super`.
+    let dir = ownsDir ? dirOf(fromDir) : fromDir;
+    let rest = segments;
+    while (rest[0] === "super") {
+      dir = dirOf(dir);
+      rest = rest.slice(1);
+    }
+    return tryModule(dir, rest);
+  }
   return null;
 }
 
+/** The crate root is the nearest directory holding lib.rs or main.rs (src/, or e.g. crates/core/). */
 function findCrateRoot(from: string, index: ResolverIndex): string | null {
   let dir = dirOf(from);
   while (true) {
-    if (index.files.has(joinPath(dir, "lib.rs")) || index.files.has(joinPath(dir, "main.rs"))) {
-      if (dir.endsWith("src") || dir === "src") return dir;
-    }
-    if (dir === "") return index.files.has("src/lib.rs") || index.files.has("src/main.rs") ? "src" : null;
+    if (index.files.has(joinPath(dir, "lib.rs")) || index.files.has(joinPath(dir, "main.rs"))) return dir;
+    if (dir === "") return null;
     dir = dirOf(dir);
   }
 }

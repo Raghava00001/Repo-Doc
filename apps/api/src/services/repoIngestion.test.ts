@@ -61,3 +61,13 @@ tokio = { version = "1.0", features = ["full"] }
     });
   });
 });
+
+describe("pyproject.toml", () => {
+  it("reads PEP 621 and Poetry dependencies", () => {
+    const pep621 = parseManifest("pyproject.toml", '[project]\nname = "click"\ndependencies = [\n  "colorama; platform_system == \'Windows\'",\n  "Jinja2>=3",\n]\n');
+    expect(pep621).toMatchObject({ ecosystem: "python", dependencies: ["colorama", "jinja2"] });
+
+    const poetry = parseManifest("pyproject.toml", '[tool.poetry.dependencies]\npython = "^3.11"\nfastapi = "^0.110"\nuvicorn = {version = "*"}\n\n[tool.poetry.group.dev.dependencies]\npytest = "*"\n');
+    expect(poetry?.dependencies).toEqual(["fastapi", "uvicorn"]);
+  });
+});
