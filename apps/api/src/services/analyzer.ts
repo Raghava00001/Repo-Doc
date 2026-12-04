@@ -53,22 +53,41 @@ export function analyzeRepository(model: NormalizedRepoModel): DeterministicAnal
 
 export function detectStack(model: NormalizedRepoModel): StackDetection {
   const allFiles = model.files.map((file) => file.path.toLowerCase());
-  const dependencies = new Set(model.manifests.flatMap((manifest) => [...manifest.dependencies, ...manifest.devDependencies]));
+  const pathNames = new Set(allFiles.flatMap((file) => file.split("/").map((segment) => segment.replace(/\.[^.]*$/, ""))));
+  // Frameworks and databases come from runtime dependencies: a library that uses Express
+  // only in its tests is not an Express app.
+  const dependencies = new Set(model.manifests.flatMap((manifest) => manifest.dependencies));
   const languages = new Set<string>();
   const frameworks = new Set<string>();
   const packageManagers = new Set<string>();
   const databases = new Set<string>();
 
-  // Languages detection
-  if (allFiles.some((file) => /\.(ts|tsx)$/.test(file))) languages.add("TypeScript");
-  if (allFiles.some((file) => /\.(js|jsx)$/.test(file))) languages.add("JavaScript");
-  if (allFiles.some((file) => file.endsWith(".py"))) languages.add("Python");
-  if (allFiles.some((file) => file.endsWith(".java"))) languages.add("Java");
-  if (allFiles.some((file) => file.endsWith(".go") || file.endsWith("go.mod"))) languages.add("Go");
-  if (allFiles.some((file) => file.endsWith(".rs") || file.endsWith("cargo.toml"))) languages.add("Rust");
-  if (allFiles.some((file) => /\.(cpp|cc|cxx|h|hpp)$/.test(file))) languages.add("C++");
-  if (allFiles.some((file) => file.endsWith(".rb"))) languages.add("Ruby");
-  if (allFiles.some((file) => file.endsWith(".php"))) languages.add("PHP");
+  // Languages: count source files per language and ignore incidental ones (a single
+  // Homebrew .rb formula doesn't make a Rust project "Ruby").
+  const languageByExt: [RegExp, string][] = [
+    [/\.(ts|tsx|mts|cts)$/, "TypeScript"],
+    [/\.(js|jsx|mjs|cjs)$/, "JavaScript"],
+    [/\.py$/, "Python"],
+    [/\.(java|kt)$/, "Java"],
+    [/\.go$/, "Go"],
+    [/\.rs$/, "Rust"],
+    [/\.(cpp|cc|cxx|hpp)$/, "C++"],
+    [/\.rb$/, "Ruby"],
+    [/\.php$/, "PHP"],
+    [/\.cs$/, "C#"]
+  ];
+  const languageCounts = new Map<string, number>();
+  for (const file of allFiles) {
+    if (/(^|\/)(node_modules|vendor|dist|build)\//.test(file)) continue;
+    const language = languageByExt.find(([pattern]) => pattern.test(file))?.[1];
+    if (language) languageCounts.set(language, (languageCounts.get(language) ?? 0) + 1);
+  }
+  const totalSource = [...languageCounts.values()].reduce((a, b) => a + b, 0);
+  [...languageCounts.entries()]
+    .sort((x, y) => y[1] - x[1])
+    .forEach(([language, count], rank) => {
+      if (rank === 0 || count >= 3 || count / totalSource >= 0.05) languages.add(language);
+    });
 
   // Frameworks detection
   if (dependencies.has("react")) frameworks.add("React");
@@ -76,7 +95,7 @@ export function detectStack(model: NormalizedRepoModel): StackDetection {
   if (dependencies.has("express")) frameworks.add("Express");
   if (dependencies.has("@nestjs/core")) frameworks.add("NestJS");
   if (dependencies.has("spring-boot-starter-web")) frameworks.add("Spring Boot");
-  if (dependencies.has("django") || allFiles.some((file) => file.includes("manage.py"))) frameworks.add("Django");
+  if (dependencies.has("django") || allFiles.some((file) => file === "manage.py" || file.endsWith("/manage.py"))) frameworks.add("Django");
   if (dependencies.has("fastapi") || dependencies.has("uvicorn")) frameworks.add("FastAPI");
   if (dependencies.has("vue") || allFiles.some((file) => file.endsWith(".vue"))) frameworks.add("Vue");
   if (dependencies.has("svelte") || allFiles.some((file) => file.endsWith(".svelte"))) frameworks.add("Svelte");
@@ -102,7 +121,9 @@ export function detectStack(model: NormalizedRepoModel): StackDetection {
 
   // Databases detection
   ["pg", "postgres", "postgresql", "prisma", "mongoose", "mysql2", "mysql", "sqlite", "sqlite3", "redis", "mongodb", "dynamodb"].forEach((dep) => {
-    const hasDep = dependencies.has(dep) || allFiles.some((file) => file.includes(dep));
+    // Path evidence must be a whole file or directory name ("prisma/", "redis.ts"); a substring
+    // check would read "ripgrep", "upgrade" or ".jpg" as Postgres.
+    const hasDep = dependencies.has(dep) || pathNames.has(dep) || (dep === "prisma" && allFiles.some((file) => file.endsWith("schema.prisma")));
     if (hasDep) {
       if (dep === "pg" || dep === "postgres" || dep === "postgresql") databases.add("PostgreSQL");
       else if (dep === "mysql2" || dep === "mysql") databases.add("MySQL");
@@ -124,23 +145,26 @@ export function detectStack(model: NormalizedRepoModel): StackDetection {
 
 function detectEntryPoints(model: NormalizedRepoModel) {
   const candidates = [
-    /src\/main\./,
-    /src\/index\./,
-    /src\/server\./,
-    /src\/app\./,
+    /(^|\/)(src|source|lib)\/(main|index|server|app)\.(ts|tsx|js|jsx|mjs|cjs)$/,
+    /^(index|main|server|app)\.(ts|js|mjs|cjs)$/,
+    /(^|\/)__main__\.py$/,
+    /^(src\/)?[\w-]+\/__init__\.py$/,
+    /(^|\/)main\.rs$/,
     /app\/page\./,
     /pages\/index\./,
     /cmd\/.*\/main\.go$/,
     /main\.go$/,
-    /src\/main\.rs$/,
     /src\/lib\.rs$/,
     /main\.py$/,
     /app\.py$/,
     /Application\.java$/
   ];
   return model.files
+    .filter((file) => !/(^|\/)(tests?|examples?|benches|docs?|node_modules)\//.test(file.path))
     .filter((file) => candidates.some((candidate) => candidate.test(file.path)))
     .map((file) => file.path)
+    // Shallow paths first: the top-level entry beats a nested one.
+    .sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))
     .slice(0, 8);
 }
 
