@@ -1,12 +1,17 @@
 import { Router } from "express";
 import { z } from "zod";
+import { HttpError } from "../httpError.js";
 import { cache } from "../cache.js";
 import { db } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
-import { createRepositoryIndex, toSharedAnalysis } from "../services/repoIndexer.js";
+import { rateLimit } from "../middleware/rateLimit.js";
+import { createRepositoryIndex, latestAnalysisCacheKey, toSharedAnalysis } from "../services/repoIndexer.js";
 
 export const repositoriesRouter = Router();
 repositoriesRouter.use(requireAuth);
+
+// Each index costs dozens of GitHub API calls; cap it per user.
+const indexLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30 });
 
 repositoriesRouter.get("/", async (req, res) => {
   const repositories = await db.repository.findMany({
@@ -17,14 +22,15 @@ repositoriesRouter.get("/", async (req, res) => {
   res.json({ repositories });
 });
 
-repositoriesRouter.post("/", async (req, res) => {
-  const input = z.object({ url: z.string().url() }).parse(req.body);
+repositoriesRouter.post("/", indexLimiter, async (req, res) => {
+  const input = z.object({ url: z.string().url().max(500) }).parse(req.body);
   const result = await createRepositoryIndex(req.user!.id, input.url);
   res.status(202).json(result);
 });
 
 repositoriesRouter.get("/:id/latest-analysis", async (req, res) => {
-  const cacheKey = `analysis:${req.params.id}`;
+  // The key is scoped to the user: a cache hit must never skip the ownership check.
+  const cacheKey = latestAnalysisCacheKey(req.user!.id, req.params.id);
   const cached = await cache.get(cacheKey);
   if (cached) return res.json(cached);
 
@@ -33,7 +39,7 @@ repositoriesRouter.get("/:id/latest-analysis", async (req, res) => {
     orderBy: { createdAt: "desc" }
   });
 
-  if (!analysis) return res.status(404).json({ error: "No analysis found" });
+  if (!analysis) throw new HttpError(404, "No analysis found");
   const payload = { analysis: toSharedAnalysis(analysis) };
   await cache.set(cacheKey, payload, 120);
   return res.json(payload);
@@ -45,6 +51,6 @@ repositoriesRouter.get("/:id/job", async (req, res) => {
     orderBy: { createdAt: "desc" }
   });
 
-  if (!job) return res.status(404).json({ error: "No indexing job found" });
-  return res.json({ job });
+  if (!job) throw new HttpError(404, "No indexing job found");
+  res.json({ job });
 });

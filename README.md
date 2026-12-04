@@ -65,7 +65,7 @@ No more searching for entry points. Repo Doctor calculates a repository **Techni
 
 ### 4. Transitive Impact Analysis (What Breaks?)
 Clicking any file in the trees or dashboard slides open the **Impact Analysis Panel**. It provides:
-* Direct callers and co-changed file networks.
+* Direct callers resolved from real parsed imports (TS/JS, Python, Go, Rust, Java/Kotlin) plus co-changed file networks.
 * Calculated transitive **impact radius** and likely **breakage risk score**.
 * Nearby unit tests and an AI-synthesized explanation of change implications.
 

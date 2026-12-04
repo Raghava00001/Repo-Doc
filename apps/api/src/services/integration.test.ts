@@ -73,7 +73,7 @@ describe("End-to-End Happy Path Pipeline", () => {
 
     // 4. AI Summary / Fallback generation
     const aiReport = await generateAiReport(model, analysisResult);
-    expect(aiReport.explanation).toContain("server.ts");
+    expect(aiReport.explanation).toContain(analysisResult.fixFirst[0].target);
     expect(aiReport.explanation).toContain("Suggested Reading");
     expect(aiReport.explanation).toContain("Recommended Action");
   });

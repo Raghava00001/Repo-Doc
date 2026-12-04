@@ -552,7 +552,7 @@ textarea {
   gap: 12px;
 }
 
-.reading-list article {
+.reading-list > :is(article, button) {
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--border-color);
   border-radius: 12px;
@@ -563,11 +563,11 @@ textarea {
   transition: var(--transition-smooth);
 }
 
-.reading-list article:hover {
+.reading-list > :is(article, button):hover {
   border-color: var(--border-hover);
 }
 
-.reading-list article > span {
+.reading-list > :is(article, button) > span {
   width: 28px;
   height: 28px;
   background-color: var(--color-primary-dim);
@@ -645,7 +645,7 @@ textarea {
   gap: 16px;
 }
 
-.risk-table article {
+.risk-table > :is(article, button) {
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--border-color);
   border-radius: 12px;
@@ -656,7 +656,7 @@ textarea {
   transition: var(--transition-smooth);
 }
 
-.risk-table article:hover {
+.risk-table > :is(article, button):hover {
   transform: translateY(-2px);
   border-color: rgba(239, 68, 68, 0.25);
   box-shadow: 0 4px 20px rgba(239, 68, 68, 0.05);
@@ -730,7 +730,7 @@ textarea {
   margin-top: 16px;
 }
 
-.edge-list div {
+.edge-list > :is(div, button) {
   background-color: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--border-color);
   border-radius: 10px;
@@ -2790,3 +2790,57 @@ textarea {
 
 
 
+
+/* ========================================
+   Clickable cards rendered as <button>
+   ======================================== */
+.reading-list > button,
+.risk-table > button,
+.edge-list > button {
+  width: 100%;
+  text-align: left;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.reading-list > button:focus-visible,
+.risk-table > button:focus-visible,
+.edge-list > button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.risk-table .risk-reasons {
+  color: var(--color-amber);
+  font-size: 0.75rem;
+}
+
+/* ========================================
+   Markdown (AI explanation, impact notes)
+   ======================================== */
+.markdown h4 {
+  margin: 16px 0 6px;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.markdown h4:first-child {
+  margin-top: 0;
+}
+
+.markdown p,
+.markdown ul {
+  margin: 0 0 10px;
+}
+
+.markdown blockquote {
+  margin: 0 0 10px;
+  padding: 6px 12px;
+  border-left: 3px solid var(--color-primary);
+  color: var(--text-secondary);
+}
+
+.markdown code {
+  font-family: monospace;
+  font-size: 0.85em;
+}
