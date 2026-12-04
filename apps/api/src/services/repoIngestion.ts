@@ -2,6 +2,9 @@ import { Buffer } from "node:buffer";
 import { Octokit } from "@octokit/rest";
 import type { DependencyManifest, NormalizedRepoModel, RecentCommit, RepoFile, RepoMetadata } from "@repo-doctor/shared";
 import { env } from "../config/env.js";
+import { logger } from "../logger.js";
+import { buildImportGraph, isParseableSource } from "./importGraph.js";
+import { extractTarGz } from "./tarball.js";
 
 const octokit = new Octokit({ auth: env.GITHUB_TOKEN || undefined });
 
@@ -31,10 +34,27 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 500): P
   }
 }
 
+const MAX_FILES = 5000;
+const MAX_REPO_SIZE_KB = 100_000; // skip source download above ~100 MB
+const MAX_SOURCE_FILE_BYTES = 256 * 1024;
+const MAX_SOURCE_FILES = 4000;
+
 export function parseGitHubUrl(url: string) {
-  const match = url.match(/github\.com\/([^/]+)\/([^/#?]+)/i);
-  if (!match) throw new Error("Repository URL must be a GitHub repository URL");
-  return { owner: match[1], repo: match[2].replace(/\.git$/, "") };
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    throw new Error("Repository URL must be a GitHub repository URL");
+  }
+  const [owner, repo] = parsed.pathname.split("/").filter(Boolean);
+  const host = parsed.hostname.toLowerCase();
+  if ((host !== "github.com" && host !== "www.github.com") || !owner || !repo) {
+    throw new Error("Repository URL must be a GitHub repository URL");
+  }
+  if (!/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo)) {
+    throw new Error("Repository URL contains an invalid owner or repository name");
+  }
+  return { owner, repo: repo.replace(/\.git$/, "") };
 }
 
 export async function ingestRepository(url: string): Promise<NormalizedRepoModel> {
@@ -42,18 +62,23 @@ export async function ingestRepository(url: string): Promise<NormalizedRepoModel
   const repository = await withRetry(() => octokit.repos.get({ owner, repo }));
   const defaultBranch = repository.data.default_branch;
   const branch = await withRetry(() => octokit.repos.getBranch({ owner, repo, branch: defaultBranch }));
-  const tree = await withRetry(() => octokit.git.getTree({ owner, repo, tree_sha: branch.data.commit.sha, recursive: "true" }));
-  const files = tree.data.tree
-    .filter((item) => item.type === "blob" && item.path)
+  const headSha = branch.data.commit.sha;
+  const tree = await withRetry(() => octokit.git.getTree({ owner, repo, tree_sha: headSha, recursive: "true" }));
+  const blobs = tree.data.tree.filter((item) => item.type === "blob" && item.path);
+  const files = blobs
     .map<RepoFile>((item) => ({
       path: item.path as string,
       size: item.size ?? 0,
       extension: extensionFor(item.path as string)
     }))
-    .slice(0, 1000);
+    .slice(0, MAX_FILES);
+  const truncated = Boolean(tree.data.truncated) || blobs.length > MAX_FILES;
 
+  const sources = await fetchSources(owner, repo, headSha, repository.data.size, files);
   const commits = await fetchRecentCommits(owner, repo);
-  const manifests = await fetchDependencyManifests(owner, repo, files);
+  const manifests = await fetchDependencyManifests(owner, repo, files, sources);
+  const importGraph = sources ? buildGraphFromSources(sources, files) : undefined;
+
   const metadata: RepoMetadata = {
     owner,
     name: repo,
@@ -63,37 +88,78 @@ export async function ingestRepository(url: string): Promise<NormalizedRepoModel
     description: repository.data.description,
     stars: repository.data.stargazers_count,
     forks: repository.data.forks_count,
-    lastCommitSha: commits[0]?.sha ?? branch.data.commit.sha
+    lastCommitSha: commits[0]?.sha ?? headSha
   };
 
-  return { metadata, files, manifests, recentCommits: commits };
+  return { metadata, files, manifests, recentCommits: commits, importGraph, truncated };
+}
+
+/**
+ * Download the repository once as a tarball and keep the text we need (source files
+ * and manifests). Returns null when the repo is too large or the download fails, in
+ * which case analysis falls back to path heuristics.
+ */
+async function fetchSources(owner: string, repo: string, ref: string, repoSizeKb: number, files: RepoFile[]) {
+  if (repoSizeKb > MAX_REPO_SIZE_KB) {
+    logger.warn({ owner, repo, repoSizeKb }, "repository too large for source download; using heuristic graph");
+    return null;
+  }
+
+  const wanted = new Set(
+    files
+      .filter((file) => isDependencyManifest(file.path) || (isParseableSource(file.path) && file.size <= MAX_SOURCE_FILE_BYTES))
+      .slice(0, MAX_SOURCE_FILES)
+      .map((file) => file.path)
+  );
+
+  try {
+    const response = await withRetry(() => octokit.repos.downloadTarballArchive({ owner, repo, ref }));
+    const archive = Buffer.from(response.data as ArrayBuffer);
+    const entries = extractTarGz(archive, { stripFirstSegment: true, include: (path) => wanted.has(path) });
+    return new Map(entries.map((entry) => [entry.path, entry.content.toString("utf8")]));
+  } catch (error) {
+    logger.warn({ owner, repo, error: error instanceof Error ? error.message : error }, "source download failed; using heuristic graph");
+    return null;
+  }
+}
+
+function buildGraphFromSources(sources: Map<string, string>, files: RepoFile[]) {
+  const code = new Map<string, string>();
+  const goMods = new Map<string, string>();
+  for (const [path, content] of sources) {
+    if (path === "go.mod" || path.endsWith("/go.mod")) goMods.set(path, content);
+    else if (isParseableSource(path)) code.set(path, content);
+  }
+  return buildImportGraph(code, files.map((file) => file.path), goMods);
 }
 
 async function fetchRecentCommits(owner: string, repo: string): Promise<RecentCommit[]> {
-  const commits = await withRetry(() => octokit.repos.listCommits({ owner, repo, per_page: 10 }));
-  const detailed = await Promise.all(
-    commits.data.slice(0, 5).map(async (commit) => {
-      const details = await withRetry(() => octokit.repos.getCommit({ owner, repo, ref: commit.sha }));
-      return {
-        sha: commit.sha,
-        message: commit.commit.message.split("\n")[0] ?? "Commit",
-        author: commit.commit.author?.name ?? "Unknown",
-        committedAt: commit.commit.author?.date ?? new Date().toISOString(),
-        filesChanged: details.data.files?.map((file) => file.filename).slice(0, 30) ?? []
-      };
-    })
-  );
-  return detailed;
+  // Each commit's file list costs one API call; authenticated tokens can afford more history.
+  const depth = env.GITHUB_TOKEN ? 30 : 8;
+  const commits = await withRetry(() => octokit.repos.listCommits({ owner, repo, per_page: depth }));
+  return mapWithConcurrency(commits.data.slice(0, depth), 5, async (commit) => {
+    const details = await withRetry(() => octokit.repos.getCommit({ owner, repo, ref: commit.sha }));
+    return {
+      sha: commit.sha,
+      message: commit.commit.message.split("\n")[0] ?? "Commit",
+      author: commit.commit.author?.name ?? "Unknown",
+      committedAt: commit.commit.author?.date ?? new Date().toISOString(),
+      filesChanged: details.data.files?.map((file) => file.filename).slice(0, 50) ?? []
+    };
+  });
 }
 
-async function fetchDependencyManifests(owner: string, repo: string, files: RepoFile[]): Promise<DependencyManifest[]> {
-  const manifestFiles = files.filter((file) => isDependencyManifest(file.path)).slice(0, 20);
-  const manifests = await Promise.all(
-    manifestFiles.map(async (file) => {
-      const content = await fetchTextFile(owner, repo, file.path);
-      return parseManifest(file.path, content);
-    })
-  );
+async function fetchDependencyManifests(
+  owner: string,
+  repo: string,
+  files: RepoFile[],
+  sources: Map<string, string> | null
+): Promise<DependencyManifest[]> {
+  const manifestFiles = files.filter((file) => isDependencyManifest(file.path)).slice(0, 40);
+  const manifests = await mapWithConcurrency(manifestFiles, 5, async (file) => {
+    const content = sources?.get(file.path) ?? (await fetchTextFile(owner, repo, file.path));
+    return parseManifest(file.path, content);
+  });
   return manifests.filter(Boolean) as DependencyManifest[];
 }
 
@@ -103,6 +169,18 @@ async function fetchTextFile(owner: string, repo: string, path: string) {
   return Buffer.from(response.data.content, "base64").toString("utf8");
 }
 
+export async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
 
 export function parseManifest(path: string, content: string): DependencyManifest | null {
   if (path.endsWith("package.json")) {

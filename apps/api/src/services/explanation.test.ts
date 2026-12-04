@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { NormalizedRepoModel } from "@repo-doctor/shared";
-import { buildArchitectureExplanation } from "./explanation.js";
 import { analyzeRepository } from "./analyzer.js";
 
 const model: NormalizedRepoModel = {

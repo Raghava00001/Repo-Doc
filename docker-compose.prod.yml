@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: repo_doctor
       POSTGRES_USER: repo_doctor
-      POSTGRES_PASSWORD: prod_password_change_me
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     volumes:
       - postgres_prod_data:/var/lib/postgresql/data
     restart: always
@@ -27,8 +27,14 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     environment:
-      PORT: 4000
-      DATABASE_URL: postgresql://repo_doctor:prod_password_change_me@postgres:5432/repo_doctor?schema=public
+      NODE_ENV: production
+      API_PORT: 4000
+      DATABASE_URL: postgresql://repo_doctor:${POSTGRES_PASSWORD}@postgres:5432/repo_doctor?schema=public
+      # Required: the API refuses to start in production without a strong secret.
+      # Generate one with: openssl rand -hex 32
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to a random string of at least 32 characters}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
       REDIS_URL: redis://redis:6379
       # Pass through external environment vars for API integrations
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}

@@ -40,6 +40,13 @@ export interface NormalizedRepoModel {
   files: RepoFile[];
   manifests: DependencyManifest[];
   recentCommits: RecentCommit[];
+  /**
+   * Parsed internal imports: source file -> repo files it imports. Absent when sources
+   * could not be downloaded (very large repos) or for indexes created before v1.1.
+   */
+  importGraph?: Record<string, string[]>;
+  /** True when the file listing was capped and some files were not indexed. */
+  truncated?: boolean;
 }
 
 export interface ReadingStep {

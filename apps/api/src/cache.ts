@@ -15,7 +15,7 @@ export const cache = {
         return null;
       }
       return JSON.parse(raw) as T;
-    } catch (err) {
+    } catch {
       // In case Redis is down or parsing fails, fallback to memory
       const entry = memoryCache.get(key);
       if (entry && entry.expiresAt >= Date.now()) {
@@ -26,17 +26,25 @@ export const cache = {
   },
   async set<T>(key: string, value: T, ttlSeconds = 300): Promise<void> {
     const raw = JSON.stringify(value);
-    let redisSuccess = false;
     if (redis) {
       try {
         await redis.set(key, raw, "EX", ttlSeconds);
-        redisSuccess = true;
-      } catch (err) {
+      } catch {
         // Redis is down, we will fallback to in-memory cache
       }
     }
     // Always keep an in-memory copy as fallback
     memoryCache.set(key, { value: raw, expiresAt: Date.now() + ttlSeconds * 1000 });
+  },
+  async del(key: string): Promise<void> {
+    memoryCache.delete(key);
+    if (redis) {
+      try {
+        await redis.del(key);
+      } catch {
+        // Redis down: the memory copy is already gone and Redis entries expire on their own.
+      }
+    }
   },
   async ping(): Promise<boolean> {
     if (!redis) return false;

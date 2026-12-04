@@ -9,6 +9,7 @@ export interface AuthUser {
 }
 
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- Express request augmentation requires a namespace
   namespace Express {
     interface Request {
       user?: AuthUser;
@@ -25,7 +26,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   }
 
   try {
-    req.user = jwt.verify(token, env.JWT_SECRET) as AuthUser;
+    req.user = jwt.verify(token, env.JWT_SECRET, { algorithms: ["HS256"] }) as AuthUser;
     return next();
   } catch {
     return res.status(401).json({ error: "Invalid bearer token" });

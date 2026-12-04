@@ -19,111 +19,72 @@ export interface IndexJob {
   error?: string | null;
 }
 
-export async function register(email: string, password: string, name = "Repo Doctor User") {
-  return authRequest("/auth/register", { email, password, name });
-}
+/** The session token is missing, expired or invalid: the caller should sign out. */
+export class UnauthorizedError extends Error {}
 
-export async function login(email: string, password: string) {
-  return authRequest("/auth/login", { email, password });
-}
+async function request<T>(path: string, options: { token?: string; method?: string; body?: unknown } = {}): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.token) headers.Authorization = `Bearer ${options.token}`;
 
-async function authRequest(path: string, body: unknown): Promise<AuthResponse> {
-  const response = await fetch(`${API_URL}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method: options.method ?? (options.body === undefined ? "GET" : "POST"),
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body)
+    });
+  } catch {
+    throw new Error(`Cannot reach the Repo Doctor API at ${API_URL}. Is it running?`);
+  }
 
   if (!response.ok) {
     const message = await errorMessage(response);
+    if (response.status === 401 && options.token) throw new UnauthorizedError("Your session has expired. Please sign in again.");
     throw new Error(message);
   }
-
-  return response.json();
-}
-
-export async function startRepositoryIndex(url: string, token: string) {
-  const response = await fetch(`${API_URL}/repositories`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify({ url })
-  });
-
-  if (!response.ok) {
-    const message = await errorMessage(response);
-    throw new Error(message);
-  }
-
-  return response.json();
-}
-
-export async function getLatestAnalysis(repositoryId: string, token: string): Promise<{ analysis: RepoAnalysis }> {
-  const response = await fetch(`${API_URL}/repositories/${repositoryId}/latest-analysis`, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-
-  if (!response.ok) {
-    const message = await errorMessage(response);
-    throw new Error(message);
-  }
-
-  return response.json();
-}
-
-export async function getIndexJob(repositoryId: string, token: string): Promise<{ job: IndexJob }> {
-  const response = await fetch(`${API_URL}/repositories/${repositoryId}/job`, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-
-  if (!response.ok) {
-    const message = await errorMessage(response);
-    throw new Error(message);
-  }
-
-  return response.json();
+  return response.json() as Promise<T>;
 }
 
 async function errorMessage(response: Response) {
   try {
     const payload = await response.json();
-    return payload.error ?? "Request failed";
+    return payload.error ?? `Request failed (${response.status})`;
   } catch {
-    return "Request failed";
+    return `Request failed (${response.status})`;
   }
 }
 
-export async function fetchImpact(analysisId: string, filePath: string, token: string): Promise<{ impact: ImpactReport }> {
-  const response = await fetch(`${API_URL}/analysis/${analysisId}/impact`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify({ filePath })
-  });
-
-  if (!response.ok) {
-    const message = await errorMessage(response);
-    throw new Error(message);
-  }
-
-  return response.json();
+export function register(email: string, password: string, name = "Repo Doctor User") {
+  return request<AuthResponse>("/auth/register", { body: { email, password, name } });
 }
 
-export async function fetchAnalysisFiles(analysisId: string, token: string): Promise<{ files: RepoFile[]; manifests: DependencyManifest[] }> {
-  const response = await fetch(`${API_URL}/analysis/${analysisId}/files`, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-
-  if (!response.ok) {
-    const message = await errorMessage(response);
-    throw new Error(message);
-  }
-
-  return response.json();
+export function login(email: string, password: string) {
+  return request<AuthResponse>("/auth/login", { body: { email, password } });
 }
 
+export function startRepositoryIndex(url: string, token: string) {
+  return request<{ repository: { id: string }; job: IndexJob }>("/repositories", { token, body: { url } });
+}
 
+export function getLatestAnalysis(repositoryId: string, token: string) {
+  return request<{ analysis: RepoAnalysis }>(`/repositories/${encodeURIComponent(repositoryId)}/latest-analysis`, { token });
+}
+
+export function getIndexJob(repositoryId: string, token: string) {
+  return request<{ job: IndexJob }>(`/repositories/${encodeURIComponent(repositoryId)}/job`, { token });
+}
+
+export function fetchImpact(analysisId: string, filePath: string, token: string) {
+  return request<{ impact: ImpactReport; graphSource?: "imports" | "heuristic" }>(
+    `/analysis/${encodeURIComponent(analysisId)}/impact`,
+    { token, body: { filePath } }
+  );
+}
+
+export function fetchAnalysisFiles(analysisId: string, token: string) {
+  return request<{ files: RepoFile[]; manifests: DependencyManifest[]; truncated?: boolean }>(
+    `/analysis/${encodeURIComponent(analysisId)}/files`,
+    { token }
+  );
+}
