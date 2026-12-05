@@ -4,7 +4,7 @@ Repo Doctor is a developer-focused, monorepo-ready onboarding tool that turns un
 
 **[▶ Try the live demo](https://raghava00001.github.io/Repo-Doc/)**: explore three sample analyses in your browser, no setup needed. To analyse your own GitHub repositories, run Repo Doctor yourself ([Getting Started](#-getting-started-local-setup)).
 
-**Measured accuracy:** on 14 real open-source repositories its import graph agrees with the TypeScript compiler, Python's own parser and `go list` on **99.9% of edges (100% recall)**; see [How accurate is it?](#-how-accurate-is-it).
+**Measured accuracy:** on 15 real open-source repositories its import graph agrees with the TypeScript compiler, Python's own parser and `go list` on **99.9% of edges (100% recall)**; see [How accurate is it?](#-how-accurate-is-it).
 
 ![Repo Doctor Dashboard Overview](docs/assets/screenshots/02-dashboard-overview.png)
 
@@ -119,16 +119,16 @@ Repo Doctor ships with **three fully pre-analyzed demo repositories** in the web
 
 Every number Repo Doctor shows comes from a documented, deterministic calculation; the dashboard shows the inputs of each score under **How this score is calculated**. The formulas, and what the analysis cannot see, are in **[docs/METHODOLOGY.md](docs/METHODOLOGY.md)**.
 
-Accuracy is measured, not assumed. `npm run bench -w apps/api` runs 16 public repositories, each pinned to a commit, through the production pipeline. It then compares the import graph with tools that share no code with Repo Doctor: the TypeScript compiler's resolver, Python's `ast` module and `go list`.
+Accuracy is measured, not assumed. `npm run bench -w apps/api` runs 17 public repositories, each pinned to a commit, through the production pipeline. It then compares the import graph with tools that share no code with Repo Doctor: the TypeScript compiler's resolver, Python's `ast` module and `go list`.
 
 | Measure | Result |
 |---|---|
-| Import edges (14 repos, 9,446 reference edges) | **99.9% precision, 100% recall** |
-| Impact sets (all files that depend on a file, 1,869 files) | **99.95% precision, 100% recall** |
-| Declared entry point detected | **15 of 15 repos** (ranked first in 14) |
+| Import edges (15 repos, 9,531 reference edges) | **99.9% precision, 100% recall** |
+| Impact sets (all files that depend on a file, 1,909 files) | **99.96% precision, 100% recall** |
+| Declared entry point detected | **16 of 16 repos** (ranked first in 15) |
 | Graph build time (up to 1,785 source files) | **under 0.2 s** |
 
-Repositories: ky, got, express, zod, date-fns, taxonomy (TS/JS); click, flask, requests, httpx, fastapi (Python); cobra, gin, chi (Go); ripgrep (Rust) and javapoet (Java) for entry points and coverage only. The full table, and an explanation for each of the 6 remaining disagreements, are in **[docs/BENCHMARK.md](docs/BENCHMARK.md)**.
+Repositories: ky, got, express, zod, date-fns, taxonomy, nx-examples (TS/JS); click, flask, requests, httpx, fastapi (Python); cobra, gin, chi (Go); ripgrep (Rust) and javapoet (Java) for entry points and coverage only. The full table, and an explanation for each of the 6 remaining disagreements, are in **[docs/BENCHMARK.md](docs/BENCHMARK.md)**.
 
 What this does *not* show: risk and debt scores use documented weights that have not been validated against real defect history. Read them as a ranking of where to look first, not as probabilities.
 
