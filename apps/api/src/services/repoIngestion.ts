@@ -4,7 +4,7 @@ import type { DependencyManifest, NormalizedRepoModel, RecentCommit, RepoFile, R
 import { env } from "../config/env.js";
 import { logger } from "../logger.js";
 import { buildImportGraph, isParseableSource } from "./importGraph.js";
-import { extractTarGz } from "./tarball.js";
+import { extractTarGzAsync } from "./tarball.js";
 import { HttpError } from "../httpError.js";
 
 export interface GitHubAccess {
@@ -154,7 +154,7 @@ async function fetchSources(octokit: Octokit, owner: string, repo: string, ref: 
   try {
     const response = await withRetry(() => octokit.repos.downloadTarballArchive({ owner, repo, ref }));
     const archive = Buffer.from(response.data as ArrayBuffer);
-    const entries = extractTarGz(archive, { stripFirstSegment: true, include: (path) => wanted.has(path) });
+    const entries = await extractTarGzAsync(archive, { stripFirstSegment: true, include: (path) => wanted.has(path) });
     return new Map(entries.map((entry) => [entry.path, entry.content.toString("utf8")]));
   } catch (error) {
     logger.warn({ owner, repo, error: error instanceof Error ? error.message : error }, "source download failed; using heuristic graph");

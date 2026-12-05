@@ -56,6 +56,7 @@ model RepoIndex {
   manifests    Json
   recentCommits Json
   createdAt    DateTime   @default(now())
+  analyses     Analysis[]
 
   @@index([repositoryId, createdAt])
 }
@@ -75,9 +76,14 @@ model Analysis {
   fixFirst            Json
   aiExplanation       String
   architecture        Json      @default("{}")
+  /// The snapshot this analysis was computed from; impact and file views read the same one.
+  /// Null only for analyses stored before this column existed and with no older index.
+  repoIndexId         String?
+  repoIndex           RepoIndex? @relation(fields: [repoIndexId], references: [id])
   createdAt           DateTime   @default(now())
 
   @@index([repositoryId, createdAt])
+  @@index([repoIndexId])
 }
 
 model IndexJob {

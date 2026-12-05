@@ -4,6 +4,24 @@ All notable changes to the **Repo Doctor** project are documented here. Repo Doc
 
 ---
 
+## [Unreleased]
+
+### Measured accuracy
+* Benchmark of the import graph against the TypeScript compiler, Python's `ast` and `go list` on 17 pinned repositories (`npm run bench -w apps/api`, [docs/BENCHMARK.md](docs/BENCHMARK.md)).
+* Fragility score checked against a year of real bug fixes (`npm run bench:risk -w apps/api`, [docs/RISK_VALIDATION.md](docs/RISK_VALIDATION.md)). The "no tests" term ranked files the wrong way and was dropped (AUC 0.75 → 0.84).
+* Every score shows the factors it is made of; tsconfig `extends` is followed; tests are listed as "tested by" and not counted as dependents.
+
+### Security & reliability
+* Fixed a stored XSS: the architecture panel rendered the risk narrative, which quotes repository file names, as HTML.
+* Job worker: overlapping polls can no longer exceed the concurrency limit, and a job whose handler throws before recording a result is marked failed instead of staying active forever.
+* An analysis now records the index it was computed from (new `Analysis.repoIndexId`, backfilled by migration), so impact and file views stay consistent after a re-index. Index, analysis and job status are written in one transaction.
+* Redis rate-limit counting is one atomic script, so a key can no longer be left without an expiry.
+* Stored tokens require a full 16-byte GCM tag. Corrupt tar sizes stop extraction instead of looping, and decompression no longer blocks the event loop.
+* The in-memory cache is bounded and expires entries even when Redis is configured; Redis outages are logged once a minute.
+* `COOKIE_SECURE` and `TOKEN_ENCRYPTION_KEY` are passed through by `docker-compose.prod.yml`; the API container runs node with `exec` so it receives `SIGTERM`.
+
+---
+
 ## [1.1.0] - 2026-12-04
 
 ### Analysis engine

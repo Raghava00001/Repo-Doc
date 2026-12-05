@@ -77,41 +77,51 @@ export async function runIndexingJob(repositoryId: string, jobId: string, url: s
     await db.indexJob.update({ where: { id: jobId }, data: { status: "summarizing" } });
     const aiReport = await generateAiReport(model, deterministic);
 
-    await db.repoIndex.create({
-      data: {
-        repositoryId,
-        commitSha: model.metadata.lastCommitSha ?? "unknown",
-        normalizedModel: toJson(model),
-        manifests: toJson(model.manifests),
-        recentCommits: toJson(model.recentCommits)
-      }
-    });
+    // One transaction: a reader never sees an analysis without its index, or a job marked
+    // ready whose results were only half written.
+    const { analysis, repository } = await db.$transaction(
+      async (tx) => {
+        const repoIndex = await tx.repoIndex.create({
+          data: {
+            repositoryId,
+            commitSha: model.metadata.lastCommitSha ?? "unknown",
+            normalizedModel: toJson(model),
+            manifests: toJson(model.manifests),
+            recentCommits: toJson(model.recentCommits)
+          }
+        });
 
-    const analysis = await db.analysis.create({
-      data: {
-        repositoryId,
-        projectSummary: deterministic.projectSummary,
-        stack: toJson(deterministic.stack),
-        entryPoints: toJson(deterministic.entryPoints),
-        readingOrder: toJson(deterministic.readingOrder),
-        fragileModules: toJson(deterministic.fragileModules),
-        debtScore: deterministic.debtScore,
-        debtBand: deterministic.debtBand,
-        readFirst: toJson(deterministic.readFirst),
-        fixFirst: toJson(deterministic.fixFirst),
-        aiExplanation: aiReport.explanation,
-        architecture: toJson(deterministic.architecture)
-      }
-    });
+        const analysis = await tx.analysis.create({
+          data: {
+            repositoryId,
+            repoIndexId: repoIndex.id,
+            projectSummary: deterministic.projectSummary,
+            stack: toJson(deterministic.stack),
+            entryPoints: toJson(deterministic.entryPoints),
+            readingOrder: toJson(deterministic.readingOrder),
+            fragileModules: toJson(deterministic.fragileModules),
+            debtScore: deterministic.debtScore,
+            debtBand: deterministic.debtBand,
+            readFirst: toJson(deterministic.readFirst),
+            fixFirst: toJson(deterministic.fixFirst),
+            aiExplanation: aiReport.explanation,
+            architecture: toJson(deterministic.architecture)
+          }
+        });
 
-    const repository = await db.repository.update({
-      where: { id: repositoryId },
-      data: {
-        defaultBranch: model.metadata.defaultBranch,
-        lastCommit: model.metadata.lastCommitSha
-      }
-    });
-    await db.indexJob.update({ where: { id: jobId }, data: { status: "ready" } });
+        const repository = await tx.repository.update({
+          where: { id: repositoryId },
+          data: {
+            defaultBranch: model.metadata.defaultBranch,
+            lastCommit: model.metadata.lastCommitSha
+          }
+        });
+        await tx.indexJob.update({ where: { id: jobId }, data: { status: "ready" } });
+        return { analysis, repository };
+      },
+      // The index row carries the whole repository model; give large ones time to write.
+      { timeout: 30_000 }
+    );
     await cache.del(latestAnalysisCacheKey(repository.ownerId, repositoryId));
     return toSharedAnalysis(analysis);
   } catch (error) {

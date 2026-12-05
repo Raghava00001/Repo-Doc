@@ -1,4 +1,8 @@
-import { gunzipSync } from "node:zlib";
+import { promisify } from "node:util";
+import { gunzip, gunzipSync } from "node:zlib";
+
+const gunzipAsync = promisify(gunzip);
+const DEFAULT_MAX_UNPACKED = 512 * 1024 * 1024;
 
 export interface TarEntry {
   path: string;
@@ -19,7 +23,18 @@ export interface ExtractOptions {
  * GNU long names GitHub emits for long paths; everything else is skipped.
  */
 export function extractTarGz(gz: Buffer, options: ExtractOptions): TarEntry[] {
-  const tar = gunzipSync(gz, { maxOutputLength: options.maxUnpackedBytes ?? 512 * 1024 * 1024 });
+  return readTar(gunzipSync(gz, { maxOutputLength: options.maxUnpackedBytes ?? DEFAULT_MAX_UNPACKED }), options);
+}
+
+/**
+ * The same, decompressing on the libuv thread pool so a large archive does not block the
+ * event loop (HTTP requests and job heartbeats keep running). Use this in the server.
+ */
+export async function extractTarGzAsync(gz: Buffer, options: ExtractOptions): Promise<TarEntry[]> {
+  return readTar(await gunzipAsync(gz, { maxOutputLength: options.maxUnpackedBytes ?? DEFAULT_MAX_UNPACKED }), options);
+}
+
+function readTar(tar: Buffer, options: ExtractOptions): TarEntry[] {
   const entries: TarEntry[] = [];
   let offset = 0;
   let pendingLongName: string | null = null;
@@ -29,8 +44,11 @@ export function extractTarGz(gz: Buffer, options: ExtractOptions): TarEntry[] {
     if (header.every((byte) => byte === 0)) break; // end-of-archive marker
 
     const size = parseOctal(header.subarray(124, 136));
-    const type = String.fromCharCode(header[156] || 48); // NUL means a regular file
     const dataStart = offset + 512;
+    // A size that is not a non-negative number, or runs past the archive, means the archive is
+    // corrupt: stop rather than move the offset backwards (an endless loop) or read a cut file.
+    if (!Number.isSafeInteger(size) || size < 0 || dataStart + size > tar.length) break;
+    const type = String.fromCharCode(header[156] || 48); // NUL means a regular file
     const data = tar.subarray(dataStart, dataStart + size);
     offset = dataStart + Math.ceil(size / 512) * 512;
 
@@ -74,7 +92,8 @@ function parsePaxPath(body: string): string | null {
 
 function parseOctal(field: Buffer): number {
   const text = cString(field).trim();
-  return text ? parseInt(text, 8) : 0;
+  if (!text) return 0;
+  return /^[0-7]+$/.test(text) ? parseInt(text, 8) : Number.NaN;
 }
 
 function cString(field: Buffer): string {
