@@ -171,9 +171,11 @@ interface ResolverIndex {
 interface TsPathConfig {
   /** Directory the config applies to (the files under it). */
   scope: string;
-  /** Directory `paths` and bare `baseUrl` imports resolve against. */
+  /** Directory bare `baseUrl` imports resolve against. */
   baseDir: string;
   hasBaseUrl: boolean;
+  /** Directory `paths` targets resolve against: `baseUrl` if set, else the config that defines `paths`. */
+  pathsDir: string;
   paths: { prefix: string; suffix: string; wildcard: boolean; targets: string[] }[];
 }
 
@@ -242,11 +244,6 @@ function buildIndex(allPaths: string[], configs: ImportGraphConfigFiles): Resolv
     .map(dirOf)
     .sort((a, b) => b.length - a.length);
 
-  const tsConfigs = [...(configs.tsConfigs ?? new Map<string, string>()).entries()]
-    .map(([path, content]) => parseTsConfig(path, content))
-    .filter((config): config is TsPathConfig => config !== null)
-    .sort((a, b) => b.scope.length - a.scope.length);
-
   const workspacePackages = new Map<string, { dir: string; entries: string[] }>();
   for (const [path, content] of configs.packageJsons ?? new Map<string, string>()) {
     const pkg = parseJsonc(content) as { name?: unknown; source?: unknown; main?: unknown; module?: unknown; types?: unknown; exports?: unknown } | null;
@@ -265,6 +262,8 @@ function buildIndex(allPaths: string[], configs: ImportGraphConfigFiles): Resolv
     const entries = [...declared, ...declared.map((entry) => entry.replace(outDir, "")), ...declared.map((entry) => entry.replace(outDir, "src/")), "src/index", "index"];
     workspacePackages.set(pkg.name, { dir, entries });
   }
+
+  const tsConfigs = buildTsConfigs(configs.tsConfigs ?? new Map<string, string>(), workspacePackages);
 
   const rustCrates = new Map<string, string>();
   for (const [path, content] of configs.cargoTomls ?? new Map<string, string>()) {
@@ -297,30 +296,105 @@ export function parseCargoToml(content: string): { name: string; libPath: string
   return name ? { name, libPath } : null;
 }
 
-function parseTsConfig(path: string, content: string): TsPathConfig | null {
-  const json = parseJsonc(content) as { compilerOptions?: { baseUrl?: unknown; paths?: unknown } } | null;
-  const options = json?.compilerOptions;
-  if (!options) return null;
-  const scope = dirOf(path);
-  const hasBaseUrl = typeof options.baseUrl === "string";
-  const baseDir = hasBaseUrl ? joinPath(scope, options.baseUrl as string) : scope;
-  const paths: TsPathConfig["paths"] = [];
-  if (options.paths && typeof options.paths === "object") {
-    for (const [pattern, targets] of Object.entries(options.paths as Record<string, unknown>)) {
-      if (!Array.isArray(targets)) continue;
-      const star = pattern.indexOf("*");
-      paths.push({
-        prefix: star === -1 ? pattern : pattern.slice(0, star),
-        suffix: star === -1 ? "" : pattern.slice(star + 1),
-        wildcard: star !== -1,
-        targets: targets.filter((t): t is string => typeof t === "string")
-      });
+type TsPathMapping = TsPathConfig["paths"][number];
+interface RawTsConfig { extends?: unknown; compilerOptions?: { baseUrl?: unknown; paths?: unknown } }
+interface TsOptions { baseUrlDir?: string; paths?: TsPathMapping[]; pathsDir?: string }
+
+/**
+ * One resolver config per directory, as the TypeScript compiler picks them: the nearest
+ * tsconfig.json (or jsconfig.json) applies to the files below it, with `baseUrl` and `paths`
+ * inherited through `extends` (relative paths and workspace packages; a child's value replaces
+ * its parent's). Other tsconfig.*.json files only count where no tsconfig.json exists.
+ */
+function buildTsConfigs(files: Map<string, string>, workspacePackages: ResolverIndex["workspacePackages"]): TsPathConfig[] {
+  const raw = new Map<string, RawTsConfig | null>();
+  for (const [path, content] of files) raw.set(path, parseJsonc(content) as RawTsConfig | null);
+
+  const memo = new Map<string, TsOptions>();
+  const optionsOf = (path: string, chain: Set<string>): TsOptions => {
+    const cached = memo.get(path);
+    if (cached) return cached;
+    const json = raw.get(path);
+    if (!json || typeof json !== "object" || chain.has(path)) return {};
+    chain.add(path);
+    let merged: TsOptions = {};
+    for (const parent of Array.isArray(json.extends) ? json.extends : [json.extends]) {
+      if (typeof parent !== "string") continue;
+      const parentPath = findExtendedConfig(path, parent, raw, workspacePackages);
+      if (parentPath) merged = { ...merged, ...optionsOf(parentPath, chain) };
     }
-    // Longest (most specific) pattern wins, as in TypeScript.
-    paths.sort((a, b) => b.prefix.length - a.prefix.length);
+    chain.delete(path);
+    const options = json.compilerOptions ?? {};
+    const dir = dirOf(path);
+    if (typeof options.baseUrl === "string") merged.baseUrlDir = joinPath(dir, options.baseUrl);
+    if (options.paths && typeof options.paths === "object") {
+      merged.paths = parsePathMappings(options.paths as Record<string, unknown>);
+      merged.pathsDir = dir;
+    }
+    memo.set(path, merged);
+    return merged;
+  };
+
+  const rank = (path: string) => {
+    const name = path.split("/").pop();
+    return name === "tsconfig.json" ? 0 : name === "jsconfig.json" ? 1 : 2;
+  };
+  const chosen = new Map<string, string>();
+  for (const path of raw.keys()) {
+    const dir = dirOf(path);
+    const current = chosen.get(dir);
+    if (current === undefined || rank(path) < rank(current) || (rank(path) === rank(current) && path < current)) chosen.set(dir, path);
   }
-  if (!hasBaseUrl && paths.length === 0) return null;
-  return { scope, baseDir, hasBaseUrl, paths };
+
+  const result: TsPathConfig[] = [];
+  for (const [scope, path] of chosen) {
+    if (!raw.get(path)) continue;
+    const options = optionsOf(path, new Set());
+    // The nearest tsconfig.json applies even without paths, so an outer config's mappings
+    // do not leak into it; other config names only count when they map something.
+    if (rank(path) === 2 && options.baseUrlDir === undefined && !options.paths) continue;
+    result.push({
+      scope,
+      hasBaseUrl: options.baseUrlDir !== undefined,
+      baseDir: options.baseUrlDir ?? scope,
+      pathsDir: options.baseUrlDir ?? options.pathsDir ?? scope,
+      paths: options.paths ?? []
+    });
+  }
+  return result.sort((a, b) => b.scope.length - a.scope.length);
+}
+
+/** The repository path of the config named by `extends`, or null if it is not in the repository. */
+function findExtendedConfig(from: string, spec: string, raw: Map<string, unknown>, workspacePackages: ResolverIndex["workspacePackages"]): string | null {
+  const candidates = (base: string) => [base, `${base}.json`, joinPath(base, "tsconfig.json")];
+  let options: string[];
+  if (spec.startsWith(".") || spec.startsWith("/")) {
+    options = candidates(joinPath(dirOf(from), spec));
+  } else {
+    const parts = spec.split("/");
+    const nameLength = spec.startsWith("@") ? 2 : 1;
+    const pkg = workspacePackages.get(parts.slice(0, nameLength).join("/"));
+    if (!pkg) return null; // a published config package (e.g. @tsconfig/node20) is outside the repository
+    const subpath = parts.slice(nameLength).join("/");
+    options = subpath ? candidates(joinPath(pkg.dir, subpath)) : [joinPath(pkg.dir, "tsconfig.json")];
+  }
+  return options.find((candidate) => raw.has(candidate)) ?? null;
+}
+
+function parsePathMappings(paths: Record<string, unknown>): TsPathMapping[] {
+  const mappings: TsPathMapping[] = [];
+  for (const [pattern, targets] of Object.entries(paths)) {
+    if (!Array.isArray(targets)) continue;
+    const star = pattern.indexOf("*");
+    mappings.push({
+      prefix: star === -1 ? pattern : pattern.slice(0, star),
+      suffix: star === -1 ? "" : pattern.slice(star + 1),
+      wildcard: star !== -1,
+      targets: targets.filter((t): t is string => typeof t === "string")
+    });
+  }
+  // Longest (most specific) pattern wins, as in TypeScript.
+  return mappings.sort((a, b) => b.prefix.length - a.prefix.length);
 }
 
 /** JSON with comments and trailing commas, as tsconfig allows. */
@@ -394,7 +468,7 @@ function resolveBareJs(from: string, spec: string, index: ResolverIndex): string
       if (!matches) continue;
       const captured = mapping.wildcard ? spec.slice(mapping.prefix.length, spec.length - mapping.suffix.length) : "";
       for (const target of mapping.targets) {
-        const hit = probeJsFile(joinPath(config.baseDir, target.replace("*", captured)), index);
+        const hit = probeJsFile(joinPath(config.pathsDir, target.replace("*", captured)), index);
         if (hit) return hit;
       }
     }

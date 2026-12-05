@@ -11,7 +11,7 @@ It does not run or compile the code.
 
 | Language | What is read | How a specifier becomes a file |
 |---|---|---|
-| TypeScript / JavaScript | `import`/`export … from`, side-effect `import`, `import()`, `require()` | Relative paths with `.js → .ts` mapping and `index` files; `tsconfig`/`jsconfig` `paths` and `baseUrl` (comments and trailing commas allowed; settings inherited through `extends` are not followed); monorepo workspace packages by name, through `exports` conditions and `dist/ → src/` mapping; the `@/` convention; `.d.ts` only as a last resort |
+| TypeScript / JavaScript | `import`/`export … from`, side-effect `import`, `import()`, `require()` | Relative paths with `.js → .ts` mapping and `index` files; `tsconfig`/`jsconfig` `paths` and `baseUrl` from the nearest `tsconfig.json`, inherited through `extends` (relative paths, arrays and workspace config packages such as `@acme/tsconfig/base.json`; comments and trailing commas allowed); monorepo workspace packages by name, through `exports` conditions and `dist/ → src/` mapping; the `@/` convention; `.d.ts` only as a last resort |
 | Python | `import a.b`, `from x import y` (including relative imports) | Module files and packages; `from pkg import sub` links to `sub` when it is a module; `src/` and other plain directories as roots, but never a match inside another package (`from types import X` is the standard library) |
 | Go | `import` blocks | Module path from `go.mod` → package directory → every file of that package |
 | Rust | `mod`, `use` trees (grouped, aliased, `self`, `super::super`), `extern crate` | Module files from the crate root (`lib.rs`/`main.rs`); other crates in the workspace by their `Cargo.toml` name |
@@ -24,7 +24,9 @@ Third-party packages are left out: the graph only has edges between files in the
 
 - Imports built at runtime (`importlib.import_module(name)`, `require(variable)`) are not seen.
 - An import statement written inside an ordinary JavaScript string (code generation) is read as an import.
-- `paths` and `baseUrl` inherited from another tsconfig through `extends` are not followed.
+- `extends` pointing to a published package (`@tsconfig/node20`) is not followed, because it is not in the
+  repository; such packages rarely set `paths`. A shared config is read when it is named `tsconfig*.json` or sits
+  in a config folder (`tsconfig/`, `typescript-config/`, `typescript/`).
 - Go links whole packages, not files, and ignores build constraints.
 - Rust `#[path]` attributes, `cfg` conditions and macros that expand to modules are not handled.
 - Very large repositories (over about 100 MB) skip the source download, and the graph falls back to
@@ -93,7 +95,7 @@ a template summary is shown instead.
 
 ## 7. Benchmark
 
-`npm run bench -w apps/api` runs 16 pinned public repositories through this pipeline and
+`npm run bench -w apps/api` runs 17 pinned public repositories through this pipeline and
 compares the import graph with independent tools: the TypeScript compiler, Python's `ast`
 module and `go list`. See [BENCHMARK.md](BENCHMARK.md) for the results and for every remaining
 disagreement, each with its explanation.

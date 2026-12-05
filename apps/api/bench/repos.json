@@ -12,6 +12,8 @@
     "expectedEntryPoints": ["pkgs/core/src/index.ts"], "entryPointSource": "pkgs/core/package.json exports \".\"" },
   { "name": "taxonomy", "repo": "shadcn-ui/taxonomy", "sha": "298a8857c7128a0d121e7f699dfd729f23b3966d", "language": "TypeScript", "reference": "typescript",
     "expectedEntryPoints": ["app/layout.tsx"], "entryPointSource": "Next.js App Router root layout" },
+  { "name": "nx-examples", "repo": "nrwl/nx-examples", "sha": "2cae706f832003717aa6b9b19e447bd09ff08b06", "language": "TypeScript", "reference": "typescript",
+    "expectedEntryPoints": ["apps/products/src/main.ts", "apps/cart/src/main.tsx"], "entryPointSource": "Nx app projects: each app's src/main; libraries are reached through tsconfig.base.json paths inherited with extends" },
   { "name": "click", "repo": "pallets/click", "sha": "08b803cf32ceb2ae6a772c62d5da42757a897d44", "language": "Python", "reference": "python",
     "expectedEntryPoints": ["src/click/__init__.py"], "entryPointSource": "pyproject package click (src layout)" },
   { "name": "flask", "repo": "pallets/flask", "sha": "49943b5a94413a530761350f04e896f76e8d620e", "language": "Python", "reference": "python",
