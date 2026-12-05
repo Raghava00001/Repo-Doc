@@ -26,15 +26,14 @@ export interface DemoRepo {
  * calculated" view behaves exactly as it does for a real repository.
  */
 function ownFactors(points: number): ScoreFactor[] {
-  const untested = points >= 18 ? 18 : 0;
-  const rest = points - untested;
+  // Churn (cap 35) and size (cap 25) hold at most 60 points between them.
+  const rest = Math.min(60, points);
   // Churn moves in steps of 7; size absorbs the remainder and stays within its cap of 25.
   const commits = Math.min(5, Math.max(Math.floor((rest * 0.4) / 7), Math.ceil((rest - 25) / 7)));
   const sizePoints = Math.max(0, rest - commits * 7);
   return [
     { label: "Recent churn", evidence: commits ? `changed in ${commits} of the last 30 commits` : "not changed in the last 30 commits", points: commits * 7, maxPoints: 35 },
-    { label: "Size", evidence: `${((sizePoints * 200) / 1024).toFixed(1)} KB`, points: sizePoints, maxPoints: 25 },
-    { label: "Test coverage", evidence: untested ? "no test imports or is named after this file" : "covered by a matching test file", points: untested, maxPoints: 18 }
+    { label: "Size", evidence: `${((sizePoints * 200) / 1024).toFixed(1)} KB`, points: sizePoints, maxPoints: 25 }
   ];
 }
 
@@ -42,7 +41,7 @@ export function demoRiskBreakdown(risk: number): ScoreFactor[] {
   const dependents = Math.min(15, Math.floor((risk * 0.4) / 4));
   const own = ownFactors(risk - dependents * 4);
   const fanIn: ScoreFactor = { label: "Fan-in", evidence: `${dependents} non-test files depend on it`, points: dependents * 4, maxPoints: 60 };
-  return [own[0], fanIn, own[1], own[2]];
+  return [own[0], fanIn, own[1]];
 }
 
 function withBreakdowns(analysis: RepoAnalysis): RepoAnalysis {
@@ -54,8 +53,7 @@ function withBreakdowns(analysis: RepoAnalysis): RepoAnalysis {
       // The same reason rules as the API (risk.ts), so the card says what the numbers say.
       const reasons = [
         points("Recent churn") > 35 ? "high recent churn" : null,
-        points("Fan-in") > 32 ? "many dependency edges" : null,
-        points("Test coverage") > 0 ? "no nearby tests detected" : null
+        points("Fan-in") > 32 ? "many dependency edges" : null
       ].filter((reason): reason is string => reason !== null);
       return { ...module, breakdown, reasons };
     })
@@ -148,7 +146,8 @@ export function buildDemoImpact(filePath: string, analysisId: string): ImpactRep
   const risk = Math.min(100, riskBreakdown.reduce((sum, factor) => sum + factor.points, 0));
   const band = risk >= 70 ? "high" : risk >= 40 ? "moderate" : "low";
   const changedRecently = (own.find((factor) => factor.label === "Recent churn")?.points ?? 0) > 0;
-  const tested = (own.find((factor) => factor.label === "Test coverage")?.points ?? 0) === 0;
+  // Coverage is shown, not scored: in the samples, the listed fragile modules have no test.
+  const tested = !fragile;
   // Co-change needs commit history that touched this file.
   if (!changedRecently) directDeps = directDeps.filter((edge) => edge.relationship !== "co-changed");
   const coChanged = directDeps.filter((edge) => edge.relationship === "co-changed").length;

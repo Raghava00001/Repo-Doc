@@ -51,7 +51,11 @@ export function isBugFix(subject: string): boolean {
 }
 
 type Term = "churn" | "fanIn" | "size" | "untested";
-const TERMS: Term[] = ["churn", "fanIn", "size", "untested"];
+/** Terms in the score now. */
+const SCORED: Term[] = ["churn", "fanIn", "size"];
+const TERMS: Term[] = [...SCORED, "untested"];
+/** The term dropped after this check (it ranked files the wrong way): 18 points for no test. */
+const DROPPED_UNTESTED_POINTS = 18;
 
 function termPoints(file: FileSignal): Record<Term, number> {
   const w = RISK_WEIGHTS;
@@ -59,7 +63,7 @@ function termPoints(file: FileSignal): Record<Term, number> {
     churn: Math.min(w.churnCap, file.churn * w.churnPerCommit),
     fanIn: Math.min(w.fanInCap, file.imports * w.fanInPerDependent),
     size: Math.min(w.sizeCap, Math.floor(file.size / w.bytesPerPoint)),
-    untested: file.hasTests ? 0 : w.untested
+    untested: file.hasTests ? 0 : DROPPED_UNTESTED_POINTS
   };
 }
 
@@ -140,8 +144,12 @@ async function validate(repo: BenchRepo) {
   const top = ranked.slice(0, TOP);
 
   const termAuc = Object.fromEntries(TERMS.map((term) => [term, auc(rows.map((row) => row.terms[term]), fixedFlags)])) as Record<Term, number>;
+  // For a scored term: the score without it. For the dropped term: the score with it added back.
   const withoutAuc = Object.fromEntries(
-    TERMS.map((term) => [term, auc(rows.map((row) => Math.min(100, TERMS.filter((t) => t !== term).reduce((sum, t) => sum + row.terms[t], 0))), fixedFlags)])
+    TERMS.map((term) => {
+      const terms = SCORED.includes(term) ? SCORED.filter((t) => t !== term) : [...SCORED, term];
+      return [term, auc(rows.map((row) => Math.min(100, terms.reduce((sum, t) => sum + row.terms[t], 0))), fixedFlags)];
+    })
   ) as Record<Term, number>;
 
   return {
@@ -270,12 +278,15 @@ function renderReport(results: Result[]): string {
     "",
     "## Which terms carry the signal",
     "",
-    "Each term on its own, and the full score with that term removed (mean AUC over judged repositories):",
+    "Each term on its own, and the score with that term removed (mean AUC over judged repositories).",
+    `The score used to give ${DROPPED_UNTESTED_POINTS} points to a file no test covers. That term ranked files the wrong way, so it`,
+    "was dropped; its row shows the score with it added back.",
     "",
     "| Term | Alone | Score without it |",
     "|---|---|---|",
-    ...TERMS.map((term) => `| ${{ churn: "Recent churn", fanIn: "Fan-in", size: "Size", untested: "No tests" }[term]} | ${f2(meanAuc((r) => r.auc[term]))} | ${f2(meanAuc((r) => r.aucWithout[term]))} |`),
-    `| **Full score** | **${f2(meanAuc((r) => r.auc.score))}** | |`,
+    ...SCORED.map((term) => `| ${{ churn: "Recent churn", fanIn: "Fan-in", size: "Size", untested: "" }[term]} | ${f2(meanAuc((r) => r.auc[term]))} | ${f2(meanAuc((r) => r.aucWithout[term]))} |`),
+    `| **Score** | **${f2(meanAuc((r) => r.auc.score))}** | |`,
+    `| No tests (dropped) | ${f2(meanAuc((r) => r.auc.untested))} | with it added back: ${f2(meanAuc((r) => r.aucWithout.untested))} |`,
     "",
     "## Per repository",
     "",
