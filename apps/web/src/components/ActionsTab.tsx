@@ -36,7 +36,11 @@ export function ActionsTab({ analysis, onFileClick }: { analysis: RepoAnalysis; 
           <span className="eyebrow">Plain-English summary</span>
           <h2>Repository model</h2>
           <p>{analysis.projectSummary}</p>
-          <h3>AI explanation</h3>
+          <h3>Explanation</h3>
+          <p className="flow-step-evidence">
+            Rephrases the findings on this page. AI-written text is kept only if every file and score it cites exists in the analysis; otherwise a
+            template summary is shown.
+          </p>
           <Markdown text={analysis.aiExplanation} />
         </div>
         <div className="reading-list">

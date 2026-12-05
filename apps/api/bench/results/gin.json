@@ -1,0 +1,62 @@
+{
+  "name": "gin",
+  "repo": "gin-gonic/gin",
+  "sha": "eb4d4b52e5a0cf794e915ac2a62f0b0e3c631fa8",
+  "language": "Go",
+  "reference": "go",
+  "mismatchNote": null,
+  "files": 130,
+  "sourceFilesParsed": 99,
+  "filesLinked": 67,
+  "toolEdges": 230,
+  "stack": {
+    "languages": [
+      "Go"
+    ],
+    "frameworks": [],
+    "packageManagers": [
+      "go modules"
+    ],
+    "databases": [],
+    "confidence": 58
+  },
+  "entryPoints": {
+    "expected": [
+      "gin.go"
+    ],
+    "source": "library: root package of module github.com/gin-gonic/gin",
+    "detected": [
+      "gin.go"
+    ],
+    "found": [
+      "gin.go"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 4,
+    "graphMs": 4,
+    "analysisMs": 1
+  },
+  "edges": {
+    "level": "package",
+    "referenceEdges": 12,
+    "toolEdgesJudged": 12,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 12,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 6,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": [
+    "Compared at package level, over the packages `go list ./...` loads (it skips testdata/, _* and .* directories)."
+  ]
+}

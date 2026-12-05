@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NormalizedRepoModel } from "@repo-doctor/shared";
-import { analyzeRepository, detectStack } from "./analyzer.js";
+import { analyzeRepository, detectStack, resolveDeclaredEntry } from "./analyzer.js";
 
 const model: NormalizedRepoModel = {
   metadata: {
@@ -91,5 +91,27 @@ describe("stack and entry points on real-world layouts", () => {
     expect(entryPoints).toEqual(expect.arrayContaining(["source/index.ts", "src/click/__init__.py", "crates/core/main.rs"]));
     expect(entryPoints).not.toContain("tests/index.ts");
     expect(entryPoints).not.toContain("examples/demo/main.rs");
+  });
+});
+
+describe("declared entry points resolve to source files", () => {
+  const files = new Set(["source/index.ts", "src/flask/cli.py", "fastapi/cli.py", "crates/core/main.rs", "types/index.d.ts"]);
+  it.each([
+    ["dist/source/index.js", "source/index.ts"],
+    ["distribution/index.d.ts", null],
+    ["flask/cli", "src/flask/cli.py"],
+    ["fastapi/cli", "fastapi/cli.py"],
+    ["crates/core/main.rs", "crates/core/main.rs"]
+  ])("%s -> %s", (stem, expected) => {
+    expect(resolveDeclaredEntry(stem, files)).toBe(expected);
+  });
+
+  it("ranks declared entries above path conventions and skips examples", () => {
+    const { entryPoints } = analyzeRepository({
+      ...model,
+      files: ["main.go", "chi.go", "_examples/hello/main.go", "docs_src/app/main.py"].map((path) => ({ path, size: 10, extension: path.split(".").pop()! })),
+      manifests: [{ path: "go.mod", ecosystem: "go", dependencies: [], devDependencies: [], declaredEntries: ["chi.go"] }]
+    });
+    expect(entryPoints).toEqual(["chi.go", "main.go"]);
   });
 });

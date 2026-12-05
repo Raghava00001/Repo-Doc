@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseGitHubUrl, parseManifest } from "./repoIngestion.js";
+import { declaredEntriesFor, parseGitHubUrl, parseManifest } from "./repoIngestion.js";
 
 describe("repoIngestion helpers", () => {
   describe("parseGitHubUrl", () => {
@@ -69,5 +69,19 @@ describe("pyproject.toml", () => {
 
     const poetry = parseManifest("pyproject.toml", '[tool.poetry.dependencies]\npython = "^3.11"\nfastapi = "^0.110"\nuvicorn = {version = "*"}\n\n[tool.poetry.group.dev.dependencies]\npytest = "*"\n');
     expect(poetry?.dependencies).toEqual(["fastapi", "uvicorn"]);
+  });
+});
+
+describe("declared entry points", () => {
+  it("reads them from package.json, pyproject scripts, Cargo bins and go.mod", () => {
+    expect(declaredEntriesFor("package.json", JSON.stringify({ exports: { types: "./dist/source/index.d.ts", default: "./dist/source/index.js" }, bin: { got: "./cli.js" } }))).toEqual([
+      "dist/source/index.d.ts",
+      "dist/source/index.js",
+      "cli.js"
+    ]);
+    expect(declaredEntriesFor("pyproject.toml", '[project]\nname = "Flask"\n\n[project.scripts]\nflask = "flask.cli:main"\n\n[build-system]\nrequires = []\n')).toEqual(["flask/cli"]);
+    expect(declaredEntriesFor("Cargo.toml", '[[bin]]\nname = "rg"\npath = "crates/core/main.rs"\n')).toEqual(["crates/core/main.rs", "src/main.rs", "src/lib.rs"]);
+    expect(declaredEntriesFor("go.mod", "module github.com/go-chi/chi/v5\n\ngo 1.22\n")).toEqual(["chi.go"]);
+    expect(declaredEntriesFor("packages/zod/package.json", JSON.stringify({ exports: { ".": { "@zod/source": "./src/index.ts" } } }))).toEqual(["packages/zod/src/index.ts"]);
   });
 });

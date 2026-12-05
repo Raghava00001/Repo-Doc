@@ -31,8 +31,13 @@ export function extractImportSpecifiers(path: string, content: string): string[]
   return [];
 }
 
-function extractJs(text: string): string[] {
+function extractJs(source: string): string[] {
   const specs = new Set<string>();
+  // Generated code in template literals and examples in comment lines are not imports.
+  // Only whole comment lines are dropped, so strings such as "src/**/*.ts" are left alone.
+  const text = source
+    .replace(/`(?:\\[\s\S]|[^`\\])*`/g, "``")
+    .replace(/^[ \t]*(?:\/\/|\/\*|\*).*$/gm, "");
   const patterns = [
     /\bimport\s+(?:type\s+)?[\w*{}\s,$]*?\s*from\s*["']([^"']+)["']/g,
     /\bexport\s+(?:type\s+)?[\w*{}\s,$]*?\s*from\s*["']([^"']+)["']/g,
@@ -46,8 +51,10 @@ function extractJs(text: string): string[] {
   return [...specs];
 }
 
-function extractPython(text: string): string[] {
+function extractPython(source: string): string[] {
   const specs = new Set<string>();
+  // Code quoted in docstrings or triple-quoted strings is not an import.
+  const text = source.replace(/("""|''')[\s\S]*?\1/g, "");
   for (const match of text.matchAll(/^[ \t]*from\s+(\.*[\w.]*)\s+import\s+([^\n#]+)/gm)) {
     const base = match[1];
     const names = match[2].replace(/[()\\]/g, "").split(",").map((n) => n.trim().split(/\s+/)[0]).filter(Boolean);
@@ -245,12 +252,17 @@ function buildIndex(allPaths: string[], configs: ImportGraphConfigFiles): Resolv
     const pkg = parseJsonc(content) as { name?: unknown; source?: unknown; main?: unknown; module?: unknown; types?: unknown; exports?: unknown } | null;
     if (!pkg || typeof pkg.name !== "string") continue;
     const dir = dirOf(path);
-    const exportRoot = typeof pkg.exports === "string" ? pkg.exports : (pkg.exports as { "."?: unknown } | undefined)?.["."];
-    const declared = [pkg.source, pkg.module, pkg.main, pkg.types, typeof exportRoot === "string" ? exportRoot : undefined].filter(
-      (entry): entry is string => typeof entry === "string"
-    );
-    // Built entry points (dist/index.js) usually mirror a source file (src/index.ts).
-    const entries = [...declared, ...declared.map((entry) => entry.replace(/^(\.\/)?(dist|build|lib|out)\//, "src/")), "src/index", "index"];
+    // "exports" may be a path, a map of subpaths ({".": ...}) or a map of conditions
+    // ({"types": ..., "import": ...}); conditions nest. Take the root entry's paths in the
+    // order written, so a "source" condition listed first wins.
+    const exportsField = pkg.exports;
+    const isSubpathMap = exportsField !== null && typeof exportsField === "object" && !Array.isArray(exportsField) && Object.keys(exportsField).some((key) => key.startsWith("."));
+    const exportRoot = isSubpathMap ? (exportsField as Record<string, unknown>)["."] : exportsField;
+    const declared = [pkg.source, ...stringLeaves(exportRoot), pkg.module, pkg.main, pkg.types].filter((entry): entry is string => typeof entry === "string");
+    // Built entry points usually mirror a source file: dist/index.js -> src/index.ts, and
+    // dist/source/index.js -> source/index.ts when the build keeps the source folder name.
+    const outDir = /^(\.\/)?(dist|build|lib|out)\//;
+    const entries = [...declared, ...declared.map((entry) => entry.replace(outDir, "")), ...declared.map((entry) => entry.replace(outDir, "src/")), "src/index", "index"];
     workspacePackages.set(pkg.name, { dir, entries });
   }
 
@@ -353,7 +365,8 @@ function resolveSpecifier(from: string, spec: string, index: ResolverIndex): str
 }
 
 function resolveJs(from: string, spec: string, index: ResolverIndex): string | null {
-  if (spec.startsWith("./") || spec.startsWith("../")) return probeJsFile(joinPath(dirOf(from), spec), index);
+  // "." and ".." (and "../../") name a directory: require("..") loads its index file.
+  if (spec === "." || spec === ".." || spec.startsWith("./") || spec.startsWith("../")) return probeJsFile(joinPath(dirOf(from), spec), index);
   if (spec.startsWith("/")) return probeJsFile(spec.slice(1), index);
   // Non-relative: tsconfig paths, baseUrl, workspace packages, then the @/ convention.
   return resolveBareJs(from, spec, index);
@@ -362,11 +375,12 @@ function resolveJs(from: string, spec: string, index: ResolverIndex): string | n
 function probeJsFile(base: string, index: ResolverIndex): string | null {
   // TS ESM code imports "./foo.js" for a source file named foo.ts.
   const withoutJsExt = base.replace(/\.(m|c)?jsx?$/, "").replace(/\.d\.ts$/, "");
-  const candidates = [
-    base,
-    ...JS_EXTENSIONS.map((e) => `${withoutJsExt}.${e}`),
-    ...JS_EXTENSIONS.map((e) => `${base}/index.${e}`)
-  ];
+  // An empty base is the repository root itself (e.g. require("../../") from examples/x/).
+  // Declaration files come last: a type-only module ("types" -> types/index.d.ts) is still
+  // a dependency, but real source wins when both exist.
+  const candidates = base
+    ? [base, ...JS_EXTENSIONS.map((e) => `${withoutJsExt}.${e}`), ...JS_EXTENSIONS.map((e) => `${base}/index.${e}`), `${withoutJsExt}.d.ts`, `${base}/index.d.ts`]
+    : [...JS_EXTENSIONS.map((e) => `index.${e}`), "index.d.ts"];
   return candidates.find((candidate) => index.files.has(candidate) && !candidate.endsWith(".json")) ?? null;
 }
 
@@ -426,10 +440,15 @@ function resolvePython(from: string, spec: string, index: ResolverIndex): string
   if (exact) return exact;
 
   // Source roots such as src/ or backend/: match on a path suffix, prefer the shortest path.
+  // The part before the match must be a plain directory, not a package: `from types import X`
+  // is the standard library, not `src/click/types.py` inside the click package.
   let best: string | null = null;
   for (const mod of index.pyByLastSegment.get(modPath.split("/").pop()!) ?? []) {
     const file = index.pyModules.get(mod)!;
-    if (mod.endsWith(`/${modPath}`) && (!best || file.length < best.length)) best = file;
+    if (!mod.endsWith(`/${modPath}`)) continue;
+    const root = mod.slice(0, -(modPath.length + 1));
+    if (index.pyModules.has(root)) continue;
+    if (!best || file.length < best.length) best = file;
   }
   return best;
 }
@@ -538,4 +557,12 @@ function extensionOf(path: string): string {
 
 function toList(value: string | null): string[] {
   return value ? [value] : [];
+}
+
+/** Every string inside a package.json "exports" value, in the order written. */
+function stringLeaves(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(stringLeaves);
+  if (value && typeof value === "object") return Object.values(value).flatMap(stringLeaves);
+  return [];
 }

@@ -1,0 +1,70 @@
+{
+  "name": "date-fns",
+  "repo": "date-fns/date-fns",
+  "sha": "a9739fb3e5384a810e90d7376446f6d84ecc5029",
+  "language": "TypeScript",
+  "reference": "typescript",
+  "mismatchNote": null,
+  "files": 2070,
+  "sourceFilesParsed": 1785,
+  "filesLinked": 1755,
+  "toolEdges": 5362,
+  "stack": {
+    "languages": [
+      "TypeScript",
+      "JavaScript"
+    ],
+    "frameworks": [
+      "React"
+    ],
+    "packageManagers": [
+      "npm",
+      "pnpm"
+    ],
+    "databases": [],
+    "confidence": 100
+  },
+  "entryPoints": {
+    "expected": [
+      "pkgs/core/src/index.ts"
+    ],
+    "source": "pkgs/core/package.json exports \".\"",
+    "detected": [
+      "pkgs/core/src/index.ts",
+      "pkgs/dev/src/build/package.ts",
+      "pkgs/tz/src/index.ts",
+      "pkgs/utc/src/index.ts",
+      "pkgs/tz/playground/src/server.ts"
+    ],
+    "found": [
+      "pkgs/core/src/index.ts"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 47,
+    "graphMs": 54,
+    "analysisMs": 35
+  },
+  "edges": {
+    "level": "file",
+    "referenceEdges": 4995,
+    "toolEdgesJudged": 4995,
+    "toolEdgesUnjudged": 365,
+    "truePositives": 4995,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 1420,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": [
+    "806 bare import specifiers the compiler could not resolve without node_modules (external packages or workspace packages); tool edges into workspace packages from those files are not judged."
+  ]
+}

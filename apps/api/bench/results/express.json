@@ -1,0 +1,64 @@
+{
+  "name": "express",
+  "repo": "expressjs/express",
+  "sha": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+  "language": "JavaScript",
+  "reference": "typescript",
+  "mismatchNote": null,
+  "files": 216,
+  "sourceFilesParsed": 142,
+  "filesLinked": 138,
+  "toolEdges": 154,
+  "stack": {
+    "languages": [
+      "JavaScript"
+    ],
+    "frameworks": [],
+    "packageManagers": [
+      "npm"
+    ],
+    "databases": [
+      "Redis"
+    ],
+    "confidence": 58
+  },
+  "entryPoints": {
+    "expected": [
+      "index.js"
+    ],
+    "source": "no main field: Node's default index.js",
+    "detected": [
+      "index.js"
+    ],
+    "found": [
+      "index.js"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 4,
+    "graphMs": 8,
+    "analysisMs": 3
+  },
+  "edges": {
+    "level": "file",
+    "referenceEdges": 154,
+    "toolEdgesJudged": 154,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 154,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 17,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": [
+    "244 bare import specifiers the compiler could not resolve without node_modules (external packages or workspace packages); tool edges into workspace packages from those files are not judged."
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "name": "javapoet",
+  "repo": "square/javapoet",
+  "sha": "b9017a9503b76e11b4ad4c1a9f050e2d29112cb0",
+  "language": "Java",
+  "reference": null,
+  "mismatchNote": null,
+  "files": 50,
+  "sourceFilesParsed": 39,
+  "filesLinked": 20,
+  "toolEdges": 18,
+  "stack": {
+    "languages": [
+      "Java"
+    ],
+    "frameworks": [],
+    "packageManagers": [
+      "maven"
+    ],
+    "databases": [],
+    "confidence": 58
+  },
+  "entryPoints": {
+    "expected": [],
+    "source": "library jar with no declared main class: not scored",
+    "detected": [],
+    "found": [],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 2,
+    "graphMs": 4,
+    "analysisMs": 1
+  },
+  "edges": null,
+  "impact": null
+}

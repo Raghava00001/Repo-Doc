@@ -1,5 +1,6 @@
 import { Brain, GitCommitHorizontal, Wrench } from "lucide-react";
 import type { RepoAnalysis } from "@repo-doctor/shared";
+import { ScoreBreakdown } from "./ScoreBreakdown";
 
 export function EvidenceSection({ analysis, onFileClick }: { analysis: RepoAnalysis; onFileClick: (path: string) => void }) {
   return (
@@ -15,14 +16,15 @@ export function EvidenceSection({ analysis, onFileClick }: { analysis: RepoAnaly
         <div className="risk-table">
           {analysis.fragileModules.length === 0 && <p>No fragile modules were detected.</p>}
           {analysis.fragileModules.map((module) => (
-            <button key={module.path} type="button" className="risk-card clickable" onClick={() => onFileClick(module.path)}>
-              <div className="risk-header">
+            <article key={module.path} className="risk-card">
+              <button type="button" className="risk-header clickable" onClick={() => onFileClick(module.path)} title="Open impact analysis">
                 <strong>{module.path}</strong>
                 <span>{module.risk}/100</span>
-              </div>
+              </button>
               {module.reasons.length > 0 && <p className="risk-reasons">{module.reasons.join(" · ")}</p>}
               <p>{module.recommendedAction}</p>
-            </button>
+              {module.breakdown && <ScoreBreakdown factors={module.breakdown} total={module.risk} />}
+            </article>
           ))}
         </div>
       </section>

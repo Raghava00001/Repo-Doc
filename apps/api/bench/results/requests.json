@@ -1,0 +1,60 @@
+{
+  "name": "requests",
+  "repo": "psf/requests",
+  "sha": "76dfda3dbbe33933fa68700320ad889a3b97aa6a",
+  "language": "Python",
+  "reference": "python",
+  "mismatchNote": null,
+  "files": 128,
+  "sourceFilesParsed": 37,
+  "filesLinked": 34,
+  "toolEdges": 115,
+  "stack": {
+    "languages": [
+      "Python"
+    ],
+    "frameworks": [],
+    "packageManagers": [
+      "pip/poetry"
+    ],
+    "databases": [],
+    "confidence": 66
+  },
+  "entryPoints": {
+    "expected": [
+      "src/requests/__init__.py"
+    ],
+    "source": "pyproject package requests (src layout)",
+    "detected": [
+      "src/requests/__init__.py"
+    ],
+    "found": [
+      "src/requests/__init__.py"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 12,
+    "graphMs": 5,
+    "analysisMs": 1
+  },
+  "edges": {
+    "level": "file",
+    "referenceEdges": 115,
+    "toolEdgesJudged": 115,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 115,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 18,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": []
+}

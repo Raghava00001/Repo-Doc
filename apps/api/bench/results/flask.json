@@ -1,0 +1,75 @@
+{
+  "name": "flask",
+  "repo": "pallets/flask",
+  "sha": "49943b5a94413a530761350f04e896f76e8d620e",
+  "language": "Python",
+  "reference": "python",
+  "mismatchNote": "The unconfirmed edges are imports of test apps (e.g. `from blueprintapp import app`). Flask's test fixtures add tests/test_apps to sys.path at runtime (monkeypatch.syspath_prepend), which a static reference cannot see; Repo Doctor's edges are correct.",
+  "files": 236,
+  "sourceFilesParsed": 83,
+  "filesLinked": 79,
+  "toolEdges": 199,
+  "stack": {
+    "languages": [
+      "Python"
+    ],
+    "frameworks": [],
+    "packageManagers": [
+      "pip/poetry"
+    ],
+    "databases": [
+      "SQLite",
+      "Redis"
+    ],
+    "confidence": 90
+  },
+  "entryPoints": {
+    "expected": [
+      "src/flask/__init__.py",
+      "src/flask/cli.py"
+    ],
+    "source": "package flask; console script flask = flask.cli:main",
+    "detected": [
+      "src/flask/cli.py",
+      "src/flask/__init__.py",
+      "src/flask/__main__.py",
+      "src/flask/app.py",
+      "src/flask/sansio/app.py"
+    ],
+    "found": [
+      "src/flask/__init__.py",
+      "src/flask/cli.py"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 9,
+    "graphMs": 7,
+    "analysisMs": 1
+  },
+  "edges": {
+    "level": "file",
+    "referenceEdges": 194,
+    "toolEdgesJudged": 199,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 194,
+    "precision": 0.9748743718592965,
+    "recall": 1,
+    "f1": 0.9872773536895675,
+    "falsePositives": [
+      "tests/test_apps/blueprintapp/__init__.py -> tests/test_apps/blueprintapp/apps/admin/__init__.py",
+      "tests/test_apps/blueprintapp/__init__.py -> tests/test_apps/blueprintapp/apps/frontend/__init__.py",
+      "tests/test_blueprints.py -> tests/test_apps/blueprintapp/__init__.py",
+      "tests/test_cli.py -> tests/test_apps/cliapp/app.py",
+      "tests/test_templating.py -> tests/test_apps/blueprintapp/__init__.py"
+    ],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 30,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": []
+}
