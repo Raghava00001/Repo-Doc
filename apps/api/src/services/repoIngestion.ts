@@ -67,7 +67,7 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 500): P
   }
 }
 
-const MAX_FILES = 5000;
+export const MAX_FILES = 5000;
 const MAX_REPO_SIZE_KB = 100_000; // skip source download above ~100 MB
 const MAX_SOURCE_FILE_BYTES = 256 * 1024;
 const MAX_SOURCE_FILES = 4000;
@@ -141,12 +141,7 @@ async function fetchSources(octokit: Octokit, owner: string, repo: string, ref: 
     return null;
   }
 
-  const wanted = new Set(
-    files
-      .filter((file) => isDependencyManifest(file.path) || isResolverConfig(file.path) || (isParseableSource(file.path) && file.size <= MAX_SOURCE_FILE_BYTES))
-      .slice(0, MAX_SOURCE_FILES)
-      .map((file) => file.path)
-  );
+  const wanted = selectSourcePaths(files);
 
   try {
     const response = await withRetry(() => octokit.repos.downloadTarballArchive({ owner, repo, ref }));
@@ -159,11 +154,21 @@ async function fetchSources(octokit: Octokit, owner: string, repo: string, ref: 
   }
 }
 
+/** The files whose text is kept from the tarball: manifests, resolver configs and parseable sources. */
+export function selectSourcePaths(files: RepoFile[]): Set<string> {
+  return new Set(
+    files
+      .filter((file) => isDependencyManifest(file.path) || isResolverConfig(file.path) || (isParseableSource(file.path) && file.size <= MAX_SOURCE_FILE_BYTES))
+      .slice(0, MAX_SOURCE_FILES)
+      .map((file) => file.path)
+  );
+}
+
 function isResolverConfig(path: string) {
   return /(^|\/)(tsconfig[\w.-]*|jsconfig)\.json$/.test(path) && !/(^|\/)node_modules\//.test(path);
 }
 
-function buildGraphFromSources(sources: Map<string, string>, files: RepoFile[]) {
+export function buildGraphFromSources(sources: Map<string, string>, files: RepoFile[]) {
   const code = new Map<string, string>();
   const goMods = new Map<string, string>();
   const tsConfigs = new Map<string, string>();
@@ -231,6 +236,13 @@ export async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (i
 }
 
 export function parseManifest(path: string, content: string): DependencyManifest | null {
+  const manifest = parseManifestDependencies(path, content);
+  if (!manifest) return null;
+  const declaredEntries = declaredEntriesFor(path, content);
+  return declaredEntries.length ? { ...manifest, declaredEntries } : manifest;
+}
+
+function parseManifestDependencies(path: string, content: string): DependencyManifest | null {
   if (path.endsWith("package.json")) {
     const parsed = safeJson(content);
     return {
@@ -329,11 +341,67 @@ function safeJson(content: string) {
   }
 }
 
-function isDependencyManifest(path: string) {
+export function isDependencyManifest(path: string) {
   return /(^|\/)(package\.json|requirements\.txt|pyproject\.toml|go\.mod|pom\.xml|Cargo\.toml)$/.test(path) && !/(^|\/)node_modules\//.test(path);
 }
 
-function extensionFor(path: string) {
+export function extensionFor(path: string) {
   const match = path.match(/\.([a-zA-Z0-9]+)$/);
   return match?.[1]?.toLowerCase() ?? "";
+}
+
+/**
+ * Entry points a manifest declares, as repo-relative path stems (extensions and build
+ * folders are resolved by the analyzer against the real file list).
+ */
+export function declaredEntriesFor(path: string, content: string): string[] {
+  const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+  const inDir = (rel: string) => {
+    const clean = rel.replace(/^\.\//, "").replace(/\/$/, "");
+    return dir ? `${dir}/${clean}` : clean;
+  };
+
+  if (path.endsWith("package.json")) {
+    const pkg = safeJson(content) as { main?: unknown; module?: unknown; source?: unknown; bin?: unknown; exports?: unknown };
+    const exportsField = pkg.exports;
+    const isSubpathMap = exportsField !== null && typeof exportsField === "object" && !Array.isArray(exportsField) && Object.keys(exportsField).some((key) => key.startsWith("."));
+    const exportRoot = isSubpathMap ? (exportsField as Record<string, unknown>)["."] : exportsField;
+    const values = [pkg.source, ...leaves(exportRoot), pkg.module, pkg.main, ...leaves(pkg.bin)];
+    return unique(values.filter((value): value is string => typeof value === "string" && !value.endsWith(".json")).map(inDir));
+  }
+
+  if (path.endsWith("pyproject.toml")) {
+    // [project.scripts] / [tool.poetry.scripts]: name = "package.module:function"
+    const entries: string[] = [];
+    for (const section of content.matchAll(/^\[(?:project|tool\.poetry)\.(?:scripts|gui-scripts)\]([\s\S]*?)(?=^\[|(?![\s\S]))/gm)) {
+      for (const match of section[1].matchAll(/^\s*[\w.-]+\s*=\s*["']([\w.]+)(?::[\w.]+)?["']/gm)) entries.push(inDir(match[1].replace(/\./g, "/")));
+    }
+    return unique(entries);
+  }
+
+  if (path.endsWith("Cargo.toml")) {
+    const bins = [...content.matchAll(/\[\[bin\]\][^[]*?\bpath\s*=\s*"([^"]+)"/g)].map((match) => inDir(match[1]));
+    return unique([...bins, inDir("src/main.rs"), inDir("src/lib.rs")]);
+  }
+
+  if (path.endsWith("go.mod")) {
+    // A Go library's API lives in the module's root package; by convention its main file
+    // is named after the module's last path segment (cobra.go, gin.go).
+    const module = content.match(/^module\s+(\S+)/m)?.[1];
+    const name = module?.split("/").filter((segment) => !/^v\d+$/.test(segment)).pop();
+    return name ? [inDir(`${name}.go`)] : [];
+  }
+
+  return [];
+}
+
+function leaves(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(leaves);
+  if (value && typeof value === "object") return Object.values(value).flatMap(leaves);
+  return [];
+}
+
+function unique(values: string[]) {
+  return [...new Set(values)];
 }

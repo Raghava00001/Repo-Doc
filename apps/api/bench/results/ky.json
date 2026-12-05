@@ -1,0 +1,62 @@
+{
+  "name": "ky",
+  "repo": "sindresorhus/ky",
+  "sha": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+  "language": "TypeScript",
+  "reference": "typescript",
+  "mismatchNote": null,
+  "files": 115,
+  "sourceFilesParsed": 98,
+  "filesLinked": 77,
+  "toolEdges": 182,
+  "stack": {
+    "languages": [
+      "TypeScript"
+    ],
+    "frameworks": [],
+    "packageManagers": [
+      "npm"
+    ],
+    "databases": [],
+    "confidence": 58
+  },
+  "entryPoints": {
+    "expected": [
+      "source/index.ts"
+    ],
+    "source": "package.json exports ./distribution/index.js, built from source/",
+    "detected": [
+      "source/index.ts"
+    ],
+    "found": [
+      "source/index.ts"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 7,
+    "graphMs": 11,
+    "analysisMs": 13
+  },
+  "edges": {
+    "level": "file",
+    "referenceEdges": 182,
+    "toolEdgesJudged": 182,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 182,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 31,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": [
+    "121 bare import specifiers the compiler could not resolve without node_modules (external packages or workspace packages); tool edges into workspace packages from those files are not judged."
+  ]
+}

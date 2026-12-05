@@ -2,6 +2,12 @@ import type { RepoAnalysis, ImpactReport, RepoFile, DependencyManifest } from "@
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 
+/**
+ * The hosted demo (GitHub Pages) is a static build with no API behind it: it shows the
+ * sample analyses only and never tries to reach a server.
+ */
+export const DEMO_ONLY = import.meta.env.VITE_DEMO_ONLY === "true";
+
 export interface User {
   id: string;
   email: string;

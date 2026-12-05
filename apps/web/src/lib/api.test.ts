@@ -43,3 +43,24 @@ describe("api client", () => {
     await expect(getCurrentUser()).rejects.toThrow(/Cannot reach the Repo Doctor API/);
   });
 });
+
+describe("demo score breakdowns", () => {
+  it("follow the API's weights and add up to the score shown", async () => {
+    const { DEMO_REPOS, buildDemoImpact, demoRiskBreakdown } = await import("./demos");
+    const perUnit: Record<string, number> = { "Recent churn": 7, "Fan-in": 4, "Direct dependents": 8, "Transitive dependents": 2 };
+    const check = (factors: { label: string; points: number; maxPoints: number }[], total: number) => {
+      expect(factors.reduce((sum, f) => sum + f.points, 0)).toBe(total);
+      for (const f of factors) {
+        expect(f.points).toBeGreaterThanOrEqual(0);
+        expect(f.points).toBeLessThanOrEqual(f.maxPoints);
+        if (perUnit[f.label]) expect(f.points % perUnit[f.label]).toBe(0);
+      }
+    };
+    for (const risk of [20, 42, 58, 76, 84, 100]) check(demoRiskBreakdown(risk), risk);
+    for (const demo of DEMO_REPOS) {
+      for (const module of demo.analysis.fragileModules) check(module.breakdown!, module.risk);
+      const impact = buildDemoImpact(demo.files[0]?.path ?? "a.ts", demo.analysis.id);
+      check(impact.riskBreakdown!, impact.breakageRisk);
+    }
+  });
+});

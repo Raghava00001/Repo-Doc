@@ -12,3 +12,5 @@ apps/web/.vite/
 
 
 *.tsbuildinfo
+
+apps/api/bench/.cache/

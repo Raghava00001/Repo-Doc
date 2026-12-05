@@ -1,0 +1,67 @@
+{
+  "name": "fastapi",
+  "repo": "fastapi/fastapi",
+  "sha": "8e36534d99c08c75ee1cbaa76c2e902235bfe402",
+  "language": "Python",
+  "reference": "python",
+  "mismatchNote": null,
+  "files": 3291,
+  "sourceFilesParsed": 1235,
+  "filesLinked": 1022,
+  "toolEdges": 1823,
+  "stack": {
+    "languages": [
+      "Python",
+      "JavaScript"
+    ],
+    "frameworks": [],
+    "packageManagers": [
+      "pip/poetry"
+    ],
+    "databases": [
+      "MongoDB"
+    ],
+    "confidence": 73
+  },
+  "entryPoints": {
+    "expected": [
+      "fastapi/__init__.py",
+      "fastapi/cli.py"
+    ],
+    "source": "package fastapi; console script fastapi = fastapi.cli:main",
+    "detected": [
+      "fastapi/cli.py",
+      "fastapi/__init__.py",
+      "fastapi/__main__.py"
+    ],
+    "found": [
+      "fastapi/__init__.py",
+      "fastapi/cli.py"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 223,
+    "graphMs": 66,
+    "analysisMs": 21
+  },
+  "edges": {
+    "level": "file",
+    "referenceEdges": 1823,
+    "toolEdgesJudged": 1823,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 1823,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 64,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": []
+}

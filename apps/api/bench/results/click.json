@@ -1,0 +1,60 @@
+{
+  "name": "click",
+  "repo": "pallets/click",
+  "sha": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+  "language": "Python",
+  "reference": "python",
+  "mismatchNote": null,
+  "files": 179,
+  "sourceFilesParsed": 91,
+  "filesLinked": 85,
+  "toolEdges": 170,
+  "stack": {
+    "languages": [
+      "Python"
+    ],
+    "frameworks": [],
+    "packageManagers": [
+      "pip/poetry"
+    ],
+    "databases": [],
+    "confidence": 100
+  },
+  "entryPoints": {
+    "expected": [
+      "src/click/__init__.py"
+    ],
+    "source": "pyproject package click (src layout)",
+    "detected": [
+      "src/click/__init__.py"
+    ],
+    "found": [
+      "src/click/__init__.py"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 7,
+    "graphMs": 12,
+    "analysisMs": 2
+  },
+  "edges": {
+    "level": "file",
+    "referenceEdges": 170,
+    "toolEdgesJudged": 170,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 170,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 17,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": []
+}

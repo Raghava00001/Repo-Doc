@@ -1,6 +1,6 @@
-import type { ImpactEdge, ImpactReport, NormalizedRepoModel } from "@repo-doctor/shared";
+import type { ImpactEdge, ImpactReport, NormalizedRepoModel, ScoreFactor } from "@repo-doctor/shared";
 import type { DeterministicAnalysis } from "./analyzer.js";
-import { buildFileSignals, riskForSignal, testSubjectName, type FileSignal } from "./risk.js";
+import { buildFileSignals, isTestPath, riskFactors, testSubjectName, totalOf, type FileSignal } from "./risk.js";
 
 /**
  * Dependency graph for impact analysis.
@@ -83,69 +83,51 @@ export function buildDependencyGraph(model: NormalizedRepoModel): DependencyGrap
 export function analyzeImpact(
   targetFile: string,
   model: NormalizedRepoModel,
-  analysis: Pick<DeterministicAnalysis, "fragileModules">,
+  _analysis: Pick<DeterministicAnalysis, "fragileModules">,
   graph: DependencyGraph,
   fileSignals: FileSignal[] = buildFileSignals(model)
 ): ImpactReport {
   const directDependents: ImpactEdge[] = [];
 
-  // 1. Files that import this file (reverse edges)
-  const importedBy = graph.reverseEdges.get(targetFile) ?? new Set();
-  for (const dep of importedBy) {
-    directDependents.push({
-      path: dep,
-      relationship: "imported-by",
-      strength: 80
-    });
+  // 1. Files that import this file. Tests are listed separately: a test importing a file
+  //    covers it rather than depending on it, so it is not counted in the radius or risk.
+  const importers = graph.reverseEdges.get(targetFile) ?? new Set<string>();
+  const importedBy = new Set([...importers].filter((path) => !isTestPath(path)));
+  for (const dep of importers) {
+    directDependents.push({ path: dep, relationship: importedBy.has(dep) ? "imported-by" : "tested-by", strength: importedBy.has(dep) ? 80 : 50 });
   }
 
   // 2. Files this file imports (forward edges)
   const imports = graph.edges.get(targetFile) ?? new Set();
   for (const dep of imports) {
-    if (!importedBy.has(dep)) {
-      directDependents.push({
-        path: dep,
-        relationship: "imports",
-        strength: 60
-      });
-    }
+    if (!importers.has(dep)) directDependents.push({ path: dep, relationship: "imports", strength: 60 });
   }
 
   // 3. Co-changed files
-  const allPaths = [...graph.edges.keys()];
   for (const [key, count] of graph.coChangeMap) {
     const [a, b] = key.split("::");
     const other = a === targetFile ? b : b === targetFile ? a : null;
     if (!other) continue;
-    if (!importedBy.has(other) && !imports.has(other)) {
-      directDependents.push({
-        path: other,
-        relationship: "co-changed",
-        strength: Math.min(100, count * 25)
-      });
+    if (!importers.has(other) && !imports.has(other)) {
+      directDependents.push({ path: other, relationship: "co-changed", strength: Math.min(100, count * 25) });
     }
   }
 
-  // 4. Same-domain files (same directory)
+  // 4. Same-domain files (same directory): context only, never counted as impact.
   const targetDir = targetFile.substring(0, targetFile.lastIndexOf("/"));
   if (targetDir) {
-    for (const other of allPaths) {
+    for (const other of graph.edges.keys()) {
       if (other === targetFile) continue;
-      if (other.startsWith(targetDir + "/") && !directDependents.some((d) => d.path === other)) {
-        directDependents.push({
-          path: other,
-          relationship: "same-domain",
-          strength: 30
-        });
+      if (other.startsWith(targetDir + "/") && !other.slice(targetDir.length + 1).includes("/") && !directDependents.some((d) => d.path === other)) {
+        directDependents.push({ path: other, relationship: "same-domain", strength: 30 });
       }
     }
   }
 
-  // Sort by strength
   directDependents.sort((a, b) => b.strength - a.strength);
 
-  // Transitive: breadth-first over reverse edges. Real import graphs are trustworthy
-  // enough to follow the whole chain; heuristic ones stop after one extra hop.
+  // Transitive: breadth-first over reverse edges, through non-test files only. Real import
+  // graphs are followed to the end of the chain; heuristic ones stop after one extra hop.
   const maxDepth = graph.source === "imports" ? Infinity : 2;
   const transitiveSet = new Set<string>();
   const seen = new Set<string>([targetFile, ...importedBy]);
@@ -154,7 +136,7 @@ export function analyzeImpact(
     const next: string[] = [];
     for (const file of frontier) {
       for (const caller of graph.reverseEdges.get(file) ?? []) {
-        if (seen.has(caller)) continue;
+        if (seen.has(caller) || isTestPath(caller)) continue;
         seen.add(caller);
         transitiveSet.add(caller);
         next.push(caller);
@@ -164,15 +146,13 @@ export function analyzeImpact(
   }
   const transitiveFiles = [...transitiveSet].sort().slice(0, 10);
 
-  // Impact radius counts every affected file, not just the ones listed
-  const impactRadius = directDependents.length + transitiveSet.size;
+  // Impact radius: every non-test file that depends on the target, directly or through a
+  // chain of imports. Same-folder and co-changed files are shown but not counted.
+  const impactRadius = importedBy.size + transitiveSet.size;
 
-  // Breakage risk: combine the target file's own fragility with how many things depend on it
-  const fragileModule = analysis.fragileModules.find((m) => m.path === targetFile);
   const targetSignal = fileSignals.find((s) => s.path === targetFile);
-  const selfRisk = fragileModule?.risk ?? (targetSignal ? riskForSignal(targetSignal) : 30);
-  const couplingPenalty = Math.min(40, importedBy.size * 8);
-  const breakageRisk = Math.min(100, selfRisk + couplingPenalty);
+  const riskBreakdown = breakageFactors(targetSignal, importedBy.size, transitiveSet.size);
+  const breakageRisk = totalOf(riskBreakdown);
 
   // Nearby tests
   const testFiles = model.files
@@ -190,7 +170,7 @@ export function analyzeImpact(
     .slice(0, 5);
 
   // Explanation
-  const explanation = buildImpactExplanation(targetFile, directDependents, transitiveFiles, breakageRisk, nearbyTests);
+  const explanation = buildImpactExplanation(targetFile, directDependents, transitiveSet.size, breakageRisk, nearbyTests, graph.source);
 
   return {
     targetFile,
@@ -200,16 +180,46 @@ export function analyzeImpact(
     breakageRisk,
     nearbyTests,
     likelyUpdates,
-    explanation
+    explanation,
+    riskBreakdown,
+    graphSource: graph.source
   };
+}
+
+export const BREAKAGE_WEIGHTS = { perDirectDependent: 8, directCap: 40, perTransitiveDependent: 2, transitiveCap: 20 } as const;
+
+/**
+ * Breakage risk = the file's own fragility (churn, size, tests) plus how far a change
+ * spreads (direct and transitive dependents). The fan-in term of the fragility score is
+ * left out here, because direct dependents already count it.
+ */
+export function breakageFactors(signal: FileSignal | undefined, direct: number, transitive: number): ScoreFactor[] {
+  const w = BREAKAGE_WEIGHTS;
+  const own = signal ? riskFactors(signal).filter((factor) => factor.label !== "Fan-in") : [];
+  return [
+    ...own,
+    {
+      label: "Direct dependents",
+      evidence: `${direct} non-test file${direct === 1 ? "" : "s"} import${direct === 1 ? "s" : ""} it`,
+      points: Math.min(w.directCap, direct * w.perDirectDependent),
+      maxPoints: w.directCap
+    },
+    {
+      label: "Transitive dependents",
+      evidence: `${transitive} more file${transitive === 1 ? " reaches" : "s reach"} it through a chain of imports`,
+      points: Math.min(w.transitiveCap, transitive * w.perTransitiveDependent),
+      maxPoints: w.transitiveCap
+    }
+  ];
 }
 
 function buildImpactExplanation(
   targetFile: string,
   directDependents: ImpactEdge[],
-  transitiveFiles: string[],
+  transitiveCount: number,
   breakageRisk: number,
-  nearbyTests: string[]
+  nearbyTests: string[],
+  graphSource: DependencyGraph["source"]
 ): string {
   const importedByCount = directDependents.filter((d) => d.relationship === "imported-by").length;
   const coChangedCount = directDependents.filter((d) => d.relationship === "co-changed").length;
@@ -227,8 +237,8 @@ function buildImpactExplanation(
     parts.push(`It has been changed alongside ${coChangedCount} other file${coChangedCount > 1 ? "s" : ""} in recent commits, suggesting implicit coupling.`);
   }
 
-  if (transitiveFiles.length > 0) {
-    parts.push(`Changes could transitively affect ${transitiveFiles.length} additional file${transitiveFiles.length > 1 ? "s" : ""}.`);
+  if (transitiveCount > 0) {
+    parts.push(`Changes could transitively affect ${transitiveCount} additional file${transitiveCount > 1 ? "s that reach" : " that reaches"} it through a chain of imports.`);
   }
 
   if (breakageRisk >= 70) {
@@ -243,6 +253,10 @@ function buildImpactExplanation(
     parts.push(`${nearbyTests.length} test file${nearbyTests.length > 1 ? "s" : ""} exist nearby and should be verified.`);
   } else {
     parts.push(`No nearby test files were found. Consider adding tests before making changes.`);
+  }
+
+  if (graphSource === "heuristic") {
+    parts.push("_These relationships are guessed from file names because the source code could not be parsed; treat them as leads, not facts._");
   }
 
   return parts.join(" ");

@@ -134,7 +134,73 @@ function inferDomainPurpose(dir: string, files: string[]): string {
 
 // --- Data Flow Inference ---
 
+/**
+ * With a parsed import graph, the flow is a real path: each step is a file the previous
+ * step imports, chosen to move into a new folder (a new layer) and favouring files many
+ * others depend on. Without one, it falls back to folder-name guesses, marked unverified.
+ */
 function inferDataFlow(
+  model: NormalizedRepoModel,
+  analysis: DeterministicAnalysis,
+  domains: DomainGroup[]
+): DataFlowStep[] {
+  const traced = model.importGraph ? traceImportFlow(model.importGraph, analysis.entryPoints) : [];
+  if (traced.length >= 2) return traced;
+  return guessFlowFromFolders(model, analysis, domains);
+}
+
+export function traceImportFlow(graph: Record<string, string[]>, entryPoints: string[], maxSteps = 5): DataFlowStep[] {
+  const fanIn = new Map<string, number>();
+  for (const [from, targets] of Object.entries(graph)) {
+    if (isTestLike(from)) continue;
+    for (const target of targets) fanIn.set(target, (fanIn.get(target) ?? 0) + 1);
+  }
+
+  const entry = entryPoints.find((path) => (graph[path]?.length ?? 0) > 0);
+  if (!entry) return [];
+
+  const steps: DataFlowStep[] = [
+    { order: 1, label: "Entry Point", file: entry, description: `Execution starts in ${fileNameOf(entry)}.`, evidence: "Detected entry point", verified: true }
+  ];
+  const visited = new Set([entry]);
+  const visitedDirs = new Set([dirOf(entry)]);
+  let current = entry;
+
+  while (steps.length < maxSteps) {
+    const candidates = (graph[current] ?? []).filter((target) => !visited.has(target) && !isTestLike(target));
+    if (candidates.length === 0) break;
+    // Prefer a step into a folder not yet shown, then files that lead somewhere, then central ones.
+    const score = (path: string) => (visitedDirs.has(dirOf(path)) ? 0 : 1000) + ((graph[path]?.length ?? 0) > 0 ? 100 : 0) + (fanIn.get(path) ?? 0);
+    const next = [...candidates].sort((a, b) => score(b) - score(a) || a.localeCompare(b))[0];
+    steps.push({
+      order: steps.length + 1,
+      label: layerLabel(next),
+      file: next,
+      description: `${fileNameOf(current)} hands off to ${fileNameOf(next)}${fanIn.get(next) && fanIn.get(next)! > 1 ? `, which ${fanIn.get(next)} files depend on` : ""}.`,
+      evidence: `${current} imports ${next}`,
+      verified: true
+    });
+    visited.add(next);
+    visitedDirs.add(dirOf(next));
+    current = next;
+  }
+  return steps;
+}
+
+function layerLabel(path: string): string {
+  const dir = dirOf(path).toLowerCase();
+  if (/route|controller|handler|endpoint|(^|\/)api($|\/)/.test(dir)) return "Request Routing";
+  if (/service|usecase|domain|core/.test(dir)) return "Business Logic";
+  if (/model|schema|prisma|db|repositor|entit|store/.test(dir)) return "Data Layer";
+  if (/middleware/.test(dir)) return "Middleware";
+  if (/component|page|view|ui/.test(dir)) return "User Interface";
+  if (/util|lib|helper|common|shared/.test(dir)) return "Shared Utilities";
+  return humanizeDirName(dirOf(path) || "root");
+}
+
+const GUESSED = "Guessed from folder names; no import between these steps was confirmed.";
+
+function guessFlowFromFolders(
   model: NormalizedRepoModel,
   analysis: DeterministicAnalysis,
   domains: DomainGroup[]
@@ -149,7 +215,9 @@ function inferDataFlow(
       order: order++,
       label: "Entry Point",
       file: entry,
-      description: `The application boots from ${fileName}. Requests and commands enter here.`
+      description: `The application boots from ${fileName}. Requests and commands enter here.`,
+      evidence: "Detected entry point",
+      verified: true
     });
   }
 
@@ -159,6 +227,8 @@ function inferDataFlow(
     steps.push({
       order: order++,
       label: "Request Routing",
+      evidence: GUESSED,
+      verified: false,
       file: routeDomain.files[0],
       description: `Incoming requests are dispatched through ${routeDomain.files.length} route file${routeDomain.files.length > 1 ? "s" : ""}.`
     });
@@ -170,6 +240,8 @@ function inferDataFlow(
     steps.push({
       order: order++,
       label: "Business Logic",
+      evidence: GUESSED,
+      verified: false,
       file: serviceDomain.files[0],
       description: `Core logic lives in ${serviceDomain.files.length} service file${serviceDomain.files.length > 1 ? "s" : ""}. This is where data transforms and orchestration happen.`
     });
@@ -185,6 +257,8 @@ function inferDataFlow(
     steps.push({
       order: order++,
       label: "Data Layer",
+      evidence: GUESSED,
+      verified: false,
       file: dataDomain.files[0],
       description: `Data is persisted through the ${dataDomain.name} domain.`
     });
@@ -197,6 +271,8 @@ function inferDataFlow(
       steps.push({
         order: order++,
         label: "Documentation",
+      evidence: GUESSED,
+      verified: false,
         file: mainFile.path,
         description: "Start with the README to understand the project's purpose and setup."
       });
@@ -294,6 +370,19 @@ function buildRiskNarrative(analysis: DeterministicAnalysis): string {
 }
 
 // --- Utility ---
+
+function dirOf(path: string): string {
+  const index = path.lastIndexOf("/");
+  return index === -1 ? "" : path.slice(0, index);
+}
+
+function fileNameOf(path: string): string {
+  return path.split("/").pop() ?? path;
+}
+
+function isTestLike(path: string): boolean {
+  return /(\.(test|spec)\.|_test\.(go|py)$|(^|\/)test_[^/]+\.py$|__tests__|(^|\/)tests?\/)/i.test(path);
+}
 
 function isSourceFile(path: string): boolean {
   return /\.(ts|tsx|js|jsx|py|java|go|rs|rb|php|cs)$/.test(path) && !/node_modules|dist|build|coverage|vendor/.test(path);
