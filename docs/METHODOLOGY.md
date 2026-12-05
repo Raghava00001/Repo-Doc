@@ -61,9 +61,20 @@ Files scoring 30 or more are listed as fragile (top 8). The **technical debt sco
 average score of the listed files; its band is healthy (< 35), watch (< 60), risky (< 80) or
 critical.
 
-These weights are a documented starting point, not a validated model. They put files that
-change often, are widely depended on, are large and have no tests above the rest. They have
-not been calibrated against real defect data, so read a score as a ranking aid, not a probability.
+These weights were set by hand, then checked against real history
+([RISK_VALIDATION.md](RISK_VALIDATION.md)): each benchmark repository was scored as it was a
+year before its pinned commit and compared with the files that got bug-fix commits in the
+following year. Across the 8 repositories with enough fixes to judge, the score's AUC is 0.75
+(0.5 is a coin flip) and 59% of its top 8 files were fixed, against 34% of all files. Two
+findings limit what the score means:
+
+- **Size carries most of the signal.** File size alone reaches an AUC of 0.85, higher than the
+  full score.
+- **The "no tests" term points the wrong way.** In all 8 repositories, files with a test got
+  more bug fixes than files without one (AUC 0.37 for that term alone); dropping it raises the
+  score's AUC to 0.84. A likely reason is that well-maintained libraries test their busiest code.
+
+Read a score as a ranking aid, not a probability.
 
 ## 4. Impact of changing a file
 
@@ -99,3 +110,6 @@ a template summary is shown instead.
 compares the import graph with independent tools: the TypeScript compiler, Python's `ast`
 module and `go list`. See [BENCHMARK.md](BENCHMARK.md) for the results and for every remaining
 disagreement, each with its explanation.
+
+`npm run bench:risk -w apps/api` checks the fragility score against a year of real bug-fix
+history in the same repositories; see [RISK_VALIDATION.md](RISK_VALIDATION.md).
