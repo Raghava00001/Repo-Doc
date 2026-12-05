@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { declaredEntriesFor, parseGitHubUrl, parseManifest } from "./repoIngestion.js";
+import { declaredEntriesFor, isResolverConfig, parseGitHubUrl, parseManifest } from "./repoIngestion.js";
 
 describe("repoIngestion helpers", () => {
   describe("parseGitHubUrl", () => {
@@ -83,5 +83,19 @@ describe("declared entry points", () => {
     expect(declaredEntriesFor("Cargo.toml", '[[bin]]\nname = "rg"\npath = "crates/core/main.rs"\n')).toEqual(["crates/core/main.rs", "src/main.rs", "src/lib.rs"]);
     expect(declaredEntriesFor("go.mod", "module github.com/go-chi/chi/v5\n\ngo 1.22\n")).toEqual(["chi.go"]);
     expect(declaredEntriesFor("packages/zod/package.json", JSON.stringify({ exports: { ".": { "@zod/source": "./src/index.ts" } } }))).toEqual(["packages/zod/src/index.ts"]);
+  });
+});
+
+describe("resolver configs", () => {
+  it("keeps tsconfig files and shared config packages, not other JSON", () => {
+    expect(isResolverConfig("tsconfig.json")).toBe(true);
+    expect(isResolverConfig("apps/web/tsconfig.build.json")).toBe(true);
+    expect(isResolverConfig("apps/web/jsconfig.json")).toBe(true);
+    expect(isResolverConfig("packages/tsconfig/nextjs.json")).toBe(true);
+    expect(isResolverConfig("packages/typescript-config/base.json")).toBe(true);
+    expect(isResolverConfig("tooling/typescript/base.json")).toBe(true);
+    expect(isResolverConfig("packages/tsconfig/package.json")).toBe(false);
+    expect(isResolverConfig("src/data/fixtures.json")).toBe(false);
+    expect(isResolverConfig("node_modules/x/tsconfig.json")).toBe(false);
   });
 });

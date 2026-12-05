@@ -34,8 +34,8 @@
     "missed": []
   },
   "timing": {
-    "extractMs": 7,
-    "graphMs": 12,
+    "extractMs": 12,
+    "graphMs": 19,
     "analysisMs": 2
   },
   "edges": {
