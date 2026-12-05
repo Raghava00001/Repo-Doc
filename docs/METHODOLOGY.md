@@ -48,31 +48,34 @@ and test files are never entry points.
 
 ## 3. Fragility (fragile modules, technical debt)
 
-Each non-test source file gets a score from 0 to 100, the sum of four capped terms:
+Each non-test source file gets a score from 0 to 100, the sum of three capped terms (capped at 100):
 
 | Term | Points | Cap |
 |---|---|---|
 | Recent churn | 7 per recent commit that changed the file (30 commits with a token, 8 without) | 35 |
 | Fan-in | 4 per **non-test** file that imports it | 60 |
 | Size | 1 per 200 bytes | 25 |
-| No tests | 18 when no test file imports it and none is named after it | 18 |
 
 Files scoring 30 or more are listed as fragile (top 8). The **technical debt score** is the
 average score of the listed files; its band is healthy (< 35), watch (< 60), risky (< 80) or
 critical.
 
-These weights were set by hand, then checked against real history
-([RISK_VALIDATION.md](RISK_VALIDATION.md)): each benchmark repository was scored as it was a
-year before its pinned commit and compared with the files that got bug-fix commits in the
-following year. Across the 8 repositories with enough fixes to judge, the score's AUC is 0.75
-(0.5 is a coin flip) and 59% of its top 8 files were fixed, against 34% of all files. Two
-findings limit what the score means:
+Whether a test covers the file is detected and shown (in the impact panel), but not scored.
 
-- **Size carries most of the signal.** File size alone reaches an AUC of 0.85, higher than the
-  full score.
-- **The "no tests" term points the wrong way.** In all 8 repositories, files with a test got
-  more bug fixes than files without one (AUC 0.37 for that term alone); dropping it raises the
-  score's AUC to 0.84. A likely reason is that well-maintained libraries test their busiest code.
+**How the weights were checked** ([RISK_VALIDATION.md](RISK_VALIDATION.md)). The weights were
+set by hand. Each benchmark repository was then scored as it was a year before its pinned
+commit and compared with the files bug-fix commits touched in the following year. Across the
+8 repositories with enough fixes to judge, the score's AUC is 0.84 (0.5 is a coin flip; it
+was above 0.5 in 7 and exactly 0.5 in one), and 69% of its top 8 files got a bug fix, against
+34% of all files.
+
+- **A "no tests" term was dropped.** The score used to add 18 points for a file no test covers.
+  In all 8 repositories that term ranked files the wrong way (AUC 0.37 on its own): files with
+  a test got *more* bug fixes, likely because well-maintained libraries test their busiest code.
+  Dropping it raised the AUC from 0.75 to 0.84.
+- **Size carries most of the signal.** File size alone reaches 0.85, about the same as the
+  score. Fan-in adds little on average (0.86 without it) but was kept: removing terms until
+  these 8 repositories score best would fit the weights to them, not validate them.
 
 Read a score as a ranking aid, not a probability.
 
@@ -85,7 +88,7 @@ Read a score as a ranking aid, not a probability.
 - **Impact radius** = direct + transitive dependents. Files in the same folder and files changed
   in the same commits are listed for context only; they are not counted.
 - **Nearby tests:** test files that import it, or are named after it.
-- **Breakage risk** = the file's own churn, size and test terms (as above) + **8 per direct
+- **Breakage risk** = the file's own churn and size terms (as above) + **8 per direct
   dependent (cap 40)** + **2 per transitive dependent (cap 20)**, capped at 100. Fan-in is left
   out of the file's own terms here, because direct dependents already count it.
 

@@ -134,11 +134,11 @@ Repositories: ky, got, express, zod, date-fns, taxonomy, nx-examples (TS/JS); cl
 
 | Measure | Result |
 |---|---|
-| AUC (0.5 = coin flip) | **0.75**, above 0.5 in 7 of 8 repos |
-| Top 8 files that got a bug fix within a year | **59%**, against 34% of all files (1.7x) |
+| AUC (0.5 = coin flip) | **0.84**, above 0.5 in 7 of 8 repos |
+| Top 8 files that got a bug fix within a year | **69%**, against 34% of all files (2.0x) |
 | File size alone, for comparison | **0.85** |
 
-The score points at the right files more often than not, but file size alone does better, and the "no tests" term ranks the wrong way in every repository: files with tests received *more* fixes. Details and limits are in **[docs/RISK_VALIDATION.md](docs/RISK_VALIDATION.md)**. Read the scores as a ranking of where to look first, not as probabilities.
+This check changed the score: it used to add 18 points for a file with no test, but that term ranked files the wrong way in every repository (files with tests received *more* fixes), so it was dropped, raising the AUC from 0.75 to 0.84. File size alone does about as well as the score, so most of its signal is size. Details and limits are in **[docs/RISK_VALIDATION.md](docs/RISK_VALIDATION.md)**. Read the scores as a ranking of where to look first, not as probabilities.
 
 ---
 

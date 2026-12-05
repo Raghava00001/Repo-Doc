@@ -2,7 +2,7 @@ const STEPS = [
   { stage: "queued", label: "Queuing Job", desc: "Waiting for an indexing worker" },
   { stage: "fetching", label: "Fetching Codebase", desc: "Downloading the file tree, sources, manifests and recent commits" },
   { stage: "modeling", label: "Modeling Dependencies", desc: "Parsing imports into an internal dependency graph" },
-  { stage: "scoring", label: "Calculating Technical Debt", desc: "Scoring churn, fan-in, size and test coverage per module" },
+  { stage: "scoring", label: "Calculating Technical Debt", desc: "Scoring churn, fan-in and size per module" },
   { stage: "summarizing", label: "Synthesizing Summary", desc: "Writing the senior-engineer architecture narrative" }
 ];
 

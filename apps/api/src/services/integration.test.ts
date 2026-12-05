@@ -39,7 +39,7 @@ describe("End-to-End Happy Path Pipeline", () => {
         { path: "README.md", size: 500, extension: "md" },
         { path: "package.json", size: 250, extension: "json" },
         { path: "src/server.ts", size: 1800, extension: "ts" },
-        { path: "src/routes/checkout.ts", size: 1200, extension: "ts" }
+        { path: "src/routes/checkout.ts", size: 6000, extension: "ts" }
       ],
       manifests: parsedManifest ? [parsedManifest] : [],
       recentCommits: [

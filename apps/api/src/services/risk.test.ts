@@ -15,7 +15,7 @@ const model: NormalizedRepoModel = {
     lastCommitSha: "def456"
   },
   files: [
-    { path: "src/largeCoordinator.ts", size: 4000, extension: "ts" },
+    { path: "src/largeCoordinator.ts", size: 6000, extension: "ts" },
     { path: "src/smallHelper.ts", size: 120, extension: "ts" },
     { path: "src/smallHelper.test.ts", size: 120, extension: "ts" }
   ],
@@ -27,6 +27,13 @@ const model: NormalizedRepoModel = {
       author: "Dev",
       committedAt: "2026-06-01T00:00:00.000Z",
       filesChanged: ["src/largeCoordinator.ts"]
+    },
+    {
+      sha: "abc123",
+      message: "Change coordinator again",
+      author: "Dev",
+      committedAt: "2026-05-30T00:00:00.000Z",
+      filesChanged: ["src/largeCoordinator.ts"]
     }
   ]
 };
@@ -36,7 +43,7 @@ describe("risk scoring", () => {
     const signals = buildFileSignals(model);
     const coordinator = signals.find((signal) => signal.path === "src/largeCoordinator.ts");
 
-    expect(coordinator?.churn).toBe(1);
+    expect(coordinator?.churn).toBe(2);
     expect(coordinator?.hasTests).toBe(false);
   });
 
@@ -80,15 +87,19 @@ describe("risk scoring with a parsed import graph", () => {
     expect(factors.map((f) => [f.label, f.points])).toEqual([
       ["Recent churn", 35],
       ["Fan-in", 60],
-      ["Size", 25],
-      ["Test coverage", 18]
+      ["Size", 25]
     ]);
     expect(factors[0].evidence).toBe("changed in 9 of the last 30 commits");
     expect(riskForSignal({ path: "src/a.ts", churn: 9, imports: 20, size: 30_000, hasTests: false })).toBe(100);
   });
 
+  it("does not score test coverage (it ranked bug-prone files the wrong way)", () => {
+    const signal = { path: "src/a.ts", churn: 2, imports: 3, size: 4_000, hasTests: false };
+    expect(riskForSignal(signal)).toBe(riskForSignal({ ...signal, hasTests: true }));
+  });
+
   it("names the test that covers a file", () => {
-    const modules = detectFragileModules({
+    const model: NormalizedRepoModel = {
       metadata: { owner: "o", name: "r", fullName: "o/r", url: "", defaultBranch: "main", description: null, stars: 0, forks: 0, lastCommitSha: null },
       files: [
         { path: "src/big.ts", size: 9_000, extension: "ts" },
@@ -99,9 +110,9 @@ describe("risk scoring with a parsed import graph", () => {
       manifests: [],
       recentCommits: [],
       importGraph: { "src/a.ts": ["src/big.ts"], "src/b.ts": ["src/big.ts"], "test/integration.ts": ["src/big.ts"] }
-    });
-    const big = modules.find((m) => m.path === "src/big.ts")!;
-    expect(big.breakdown?.find((f) => f.label === "Test coverage")?.evidence).toBe("covered by test/integration.ts");
+    };
+    expect(buildFileSignals(model).find((s) => s.path === "src/big.ts")?.coveredBy).toBe("test/integration.ts");
+    const big = detectFragileModules(model).find((m) => m.path === "src/big.ts")!;
     expect(big.risk).toBe(big.breakdown!.reduce((sum, f) => sum + f.points, 0));
   });
 });

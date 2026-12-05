@@ -102,7 +102,7 @@ describe("impact analysis", () => {
     const report = analyzeImpact("src/services/orderService.ts", model, analysis, graph);
 
     const labels = report.riskBreakdown!.map((factor) => factor.label);
-    expect(labels).toEqual(["Recent churn", "Size", "Test coverage", "Direct dependents", "Transitive dependents"]);
+    expect(labels).toEqual(["Recent churn", "Size", "Direct dependents", "Transitive dependents"]);
     expect(report.breakageRisk).toBe(Math.min(100, report.riskBreakdown!.reduce((sum, factor) => sum + factor.points, 0)));
     for (const factor of report.riskBreakdown!) expect(factor.points).toBeLessThanOrEqual(factor.maxPoints);
   });
