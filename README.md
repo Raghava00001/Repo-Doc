@@ -130,7 +130,15 @@ Accuracy is measured, not assumed. `npm run bench -w apps/api` runs 17 public re
 
 Repositories: ky, got, express, zod, date-fns, taxonomy, nx-examples (TS/JS); click, flask, requests, httpx, fastapi (Python); cobra, gin, chi (Go); ripgrep (Rust) and javapoet (Java) for entry points and coverage only. The full table, and an explanation for each of the 6 remaining disagreements, are in **[docs/BENCHMARK.md](docs/BENCHMARK.md)**.
 
-What this does *not* show: risk and debt scores use documented weights that have not been validated against real defect history. Read them as a ranking of where to look first, not as probabilities.
+**Does the fragility score predict bugs?** `npm run bench:risk -w apps/api` scores each benchmark repository as it was a year before its pinned commit, then checks which files got bug-fix commits in the following year. On the 8 repositories with enough fixes to judge:
+
+| Measure | Result |
+|---|---|
+| AUC (0.5 = coin flip) | **0.75**, above 0.5 in 7 of 8 repos |
+| Top 8 files that got a bug fix within a year | **59%**, against 34% of all files (1.7x) |
+| File size alone, for comparison | **0.85** |
+
+The score points at the right files more often than not, but file size alone does better, and the "no tests" term ranks the wrong way in every repository: files with tests received *more* fixes. Details and limits are in **[docs/RISK_VALIDATION.md](docs/RISK_VALIDATION.md)**. Read the scores as a ranking of where to look first, not as probabilities.
 
 ---
 
