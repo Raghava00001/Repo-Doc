@@ -21,7 +21,16 @@ const schema = z
     TRUST_PROXY: z
       .string()
       .optional()
-      .transform((value) => value === "true" || value === "1")
+      .transform((value) => value?.toLowerCase() === "true" || value === "1"),
+    /**
+     * Mark the session cookie Secure (sent over HTTPS only). Defaults to on in production.
+     * Browsers accept Secure cookies on http://localhost, so only turn this off to try a
+     * production build over plain HTTP on another host, never on a public deployment.
+     */
+    COOKIE_SECURE: z
+      .string()
+      .optional()
+      .transform((value) => (value === undefined || value === "" ? undefined : value.toLowerCase() === "true" || value === "1"))
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV !== "production") return;

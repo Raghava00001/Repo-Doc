@@ -19,11 +19,18 @@ async function findOwnedAnalysis(req: Request<{ id: string }>) {
   return analysis;
 }
 
-async function loadIndex(repositoryId: string) {
-  const repoIndex = await db.repoIndex.findFirst({
-    where: { repositoryId },
-    orderBy: { createdAt: "desc" }
-  });
+/**
+ * The index the analysis was computed from, so impact and file views describe the same
+ * snapshot as the analysis even after the repository is re-indexed. Analyses stored before
+ * the link existed (and not backfilled) use the newest index no newer than themselves.
+ */
+async function loadIndex(analysis: { repositoryId: string; repoIndexId: string | null; createdAt: Date }) {
+  const repoIndex = analysis.repoIndexId
+    ? await db.repoIndex.findUnique({ where: { id: analysis.repoIndexId } })
+    : await db.repoIndex.findFirst({
+        where: { repositoryId: analysis.repositoryId, createdAt: { lte: analysis.createdAt } },
+        orderBy: { createdAt: "desc" }
+      });
   if (!repoIndex) throw new HttpError(404, "No indexed data found");
   return getPreparedIndex(repoIndex.id, () => repoIndex.normalizedModel as unknown as NormalizedRepoModel);
 }
@@ -36,7 +43,7 @@ analysisRouter.get("/:id", async (req, res) => {
 analysisRouter.post("/:id/impact", async (req, res) => {
   const input = z.object({ filePath: z.string().min(1).max(1024) }).parse(req.body);
   const analysis = await findOwnedAnalysis(req);
-  const index = await loadIndex(analysis.repositoryId);
+  const index = await loadIndex(analysis);
 
   if (!index.filePaths.has(input.filePath)) throw new HttpError(404, "File is not part of this repository index");
 
@@ -48,7 +55,7 @@ analysisRouter.post("/:id/impact", async (req, res) => {
 
 analysisRouter.get("/:id/files", async (req, res) => {
   const analysis = await findOwnedAnalysis(req);
-  const index = await loadIndex(analysis.repositoryId);
+  const index = await loadIndex(analysis);
   res.json({
     files: index.model.files,
     manifests: index.model.manifests,

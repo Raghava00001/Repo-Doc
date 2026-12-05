@@ -7,7 +7,7 @@ import type { NormalizedRepoModel } from "@repo-doctor/shared";
 vi.mock("../db.js", () => ({
   db: {
     analysis: { findFirst: vi.fn() },
-    repoIndex: { findFirst: vi.fn() },
+    repoIndex: { findFirst: vi.fn(), findUnique: vi.fn() },
     $queryRaw: vi.fn()
   }
 }));
@@ -88,6 +88,7 @@ afterAll(() => {
 beforeEach(() => {
   vi.mocked(db.analysis.findFirst).mockReset();
   vi.mocked(db.repoIndex.findFirst).mockReset();
+  vi.mocked(db.repoIndex.findUnique).mockReset();
   clearGraphCache();
 });
 
@@ -117,6 +118,30 @@ describe("analysis routes", () => {
     const res = await call("/analysis/an_1/impact", { method: "POST", body: JSON.stringify({}) });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/filePath/);
+  });
+
+  it("reads the index the analysis was computed from, not the newest one", async () => {
+    vi.mocked(db.analysis.findFirst).mockResolvedValue({ ...analysisRow, repoIndexId: "idx_old" } as never);
+    vi.mocked(db.repoIndex.findUnique).mockResolvedValue({ id: "idx_old", normalizedModel: model } as never);
+
+    const response = await call("/analysis/an_1/impact", { method: "POST", body: JSON.stringify({ filePath: "src/services/pricing.ts" }) });
+
+    expect(response.status).toBe(200);
+    expect(vi.mocked(db.repoIndex.findUnique).mock.calls[0][0]).toEqual({ where: { id: "idx_old" } });
+    expect(db.repoIndex.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the newest index no newer than an unlinked analysis", async () => {
+    const createdAt = new Date("2026-11-01T00:00:00Z");
+    vi.mocked(db.analysis.findFirst).mockResolvedValue({ ...analysisRow, repoIndexId: null, createdAt } as never);
+    vi.mocked(db.repoIndex.findFirst).mockResolvedValue({ id: "idx_legacy", normalizedModel: model } as never);
+
+    await call("/analysis/an_1/impact", { method: "POST", body: JSON.stringify({ filePath: "src/services/pricing.ts" }) });
+
+    expect(vi.mocked(db.repoIndex.findFirst).mock.calls[0][0]).toEqual({
+      where: { repositoryId: "repo_1", createdAt: { lte: createdAt } },
+      orderBy: { createdAt: "desc" }
+    });
   });
 
   it("computes impact from the parsed import graph, transitively", async () => {

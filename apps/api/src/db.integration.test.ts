@@ -175,5 +175,54 @@ describe.skipIf(!url)("with a real database", async () => {
       });
       expect(seen).toEqual([job.id]);
     });
+
+    it("marks a job failed when its handler throws before recording anything", async () => {
+      const job = await db.indexJob.create({ data: { repositoryId, status: "queued" } });
+      const worker = new JobWorker(async () => {
+        throw new Error("repository row vanished");
+      });
+
+      await worker.tick();
+      await vi.waitFor(async () => {
+        const row = await db.indexJob.findUniqueOrThrow({ where: { id: job.id } });
+        expect(row.status).toBe("failed");
+        expect(row.error).toMatch(/failed unexpectedly/);
+        expect(row.lockedBy).toBeNull();
+      });
+    });
+
+    it("recovers an active job that lost its lease without recording an outcome", async () => {
+      const job = await db.indexJob.create({ data: { repositoryId, status: "fetching", attempts: 1, lockedAt: null, lockedBy: null } });
+      // Age it past the lease timeout; updatedAt is maintained by Prisma, so set it in SQL.
+      await db.$executeRaw`UPDATE "IndexJob" SET "updatedAt" = (now() AT TIME ZONE 'UTC') - interval '10 minutes' WHERE id = ${job.id}`;
+
+      await new JobWorker(async () => undefined, { maxAttempts: 3 }).reapStaleJobs();
+
+      expect((await db.indexJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("queued");
+    });
+
+    it("keeps to its concurrency limit when ticks overlap", async () => {
+      await db.indexJob.createMany({ data: Array.from({ length: 5 }, () => ({ repositoryId, status: "queued" as const })) });
+      let active = 0;
+      let peak = 0;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const worker = new JobWorker(
+        async () => {
+          active++;
+          peak = Math.max(peak, active);
+          await gate;
+          active--;
+        },
+        { concurrency: 2 }
+      );
+
+      await Promise.all([worker.tick(), worker.tick(), worker.tick()]);
+      await vi.waitFor(() => expect(active).toBe(2));
+      expect(await db.indexJob.count({ where: { status: "fetching" } })).toBe(2);
+      release();
+      worker.stop();
+      expect(peak).toBe(2);
+    });
   });
 });

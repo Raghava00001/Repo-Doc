@@ -50,4 +50,5 @@ EXPOSE 4000
 WORKDIR /app/apps/api
 # Apply pending migrations, then start. `migrate deploy` is idempotent and takes an
 # advisory lock, so several replicas starting at once is safe.
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]
+# `exec` makes node PID 1, so it receives SIGTERM from `docker stop` and shuts down cleanly.
+CMD ["sh", "-c", "npx prisma migrate deploy && exec node dist/server.js"]
