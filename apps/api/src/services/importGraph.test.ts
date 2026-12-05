@@ -116,6 +116,48 @@ describe("tsconfig paths and workspace packages", () => {
     expect(graph["web/src/pages/home.tsx"]).toEqual(["web/src/components/ui/Button.tsx", "web/src/config/app.ts"]);
   });
 
+  it("follows extends: inherited paths resolve against the config that defines them", () => {
+    const sources = new Map([["apps/web/src/page.ts", `import { db } from "@shared/db"; import { log } from "#lib/log";`]]);
+    const graph = buildImportGraph(sources, ["apps/web/src/page.ts", "libs/db/index.ts", "apps/web/src/lib/log.ts"], {
+      tsConfigs: new Map([
+        ["tsconfig.base.json", `{ "compilerOptions": { "paths": { "@shared/*": ["libs/*"] } } }`],
+        // The child adds no paths of its own; "#lib/*" comes from a second parent in the array form.
+        ["apps/web/tsconfig.json", `{ "extends": ["../../tsconfig.base", "./tsconfig.lib.json"], "compilerOptions": { "strict": true } }`],
+        ["apps/web/tsconfig.lib.json", `{ "compilerOptions": { "paths": { "#lib/*": ["./src/lib/*"] } } }`]
+      ])
+    });
+    // Two parents both set paths: the later one wins, as in TypeScript, so "@shared/*" is gone.
+    expect(graph["apps/web/src/page.ts"]).toEqual(["apps/web/src/lib/log.ts"]);
+  });
+
+  it("follows extends into a workspace config package, with paths relative to the child's baseUrl", () => {
+    const sources = new Map([["apps/web/src/page.ts", `import { Button } from "@/components/Button";`]]);
+    const graph = buildImportGraph(sources, ["apps/web/src/page.ts", "apps/web/src/components/Button.tsx", "packages/tsconfig/nextjs.json"], {
+      packageJsons: new Map([["packages/tsconfig/package.json", JSON.stringify({ name: "@acme/tsconfig" })]]),
+      tsConfigs: new Map([
+        ["packages/tsconfig/nextjs.json", `{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }`],
+        ["apps/web/tsconfig.json", `{ "extends": "@acme/tsconfig/nextjs.json", "compilerOptions": { "baseUrl": "." } }`]
+      ])
+    });
+    expect(graph["apps/web/src/page.ts"]).toEqual(["apps/web/src/components/Button.tsx"]);
+  });
+
+  it("lets the nearest tsconfig.json apply even without paths, and survives extends cycles", () => {
+    const sources = new Map([
+      ["tools/gen.ts", `import { x } from "~lib/x";`],
+      ["src/app.ts", `import { x } from "~lib/x";`]
+    ]);
+    const graph = buildImportGraph(sources, ["tools/gen.ts", "src/app.ts", "src/lib/x.ts"], {
+      tsConfigs: new Map([
+        ["tsconfig.json", `{ "compilerOptions": { "paths": { "~lib/*": ["src/lib/*"] } } }`],
+        ["tools/tsconfig.json", `{ "extends": "./tsconfig.a.json", "compilerOptions": { "module": "nodenext" } }`],
+        ["tools/tsconfig.a.json", `{ "extends": "./tsconfig.json" }`]
+      ])
+    });
+    expect(graph["src/app.ts"]).toEqual(["src/lib/x.ts"]);
+    expect(graph["tools/gen.ts"]).toEqual([]);
+  });
+
   it("resolves monorepo workspace packages by name, including built entry points and subpaths", () => {
     const sources = new Map([
       ["apps/web/src/app.ts", `import { Card } from "@acme/ui"; import { fmt } from "@acme/ui/format"; import { db } from "server-utils";`],

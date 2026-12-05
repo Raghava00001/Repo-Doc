@@ -164,8 +164,14 @@ export function selectSourcePaths(files: RepoFile[]): Set<string> {
   );
 }
 
-function isResolverConfig(path: string) {
-  return /(^|\/)(tsconfig[\w.-]*|jsconfig)\.json$/.test(path) && !/(^|\/)node_modules\//.test(path);
+/**
+ * tsconfig/jsconfig files, plus JSON files in a shared-config folder (packages/tsconfig/base.json,
+ * packages/typescript-config/nextjs.json, tooling/typescript/base.json) that other configs reach
+ * through `extends`.
+ */
+export function isResolverConfig(path: string) {
+  if (/(^|\/)node_modules\//.test(path) || !path.endsWith(".json") || path.endsWith("/package.json") || path === "package.json") return false;
+  return /(^|\/)(tsconfig[\w.-]*|jsconfig)\.json$/.test(path) || /(^|\/)(typescript|[\w.@-]*(tsconfig|typescript-config|ts-config)[\w.-]*)\/[^/]+\.json$/i.test(path);
 }
 
 export function buildGraphFromSources(sources: Map<string, string>, files: RepoFile[]) {

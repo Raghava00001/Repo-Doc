@@ -1,0 +1,75 @@
+{
+  "name": "nx-examples",
+  "repo": "nrwl/nx-examples",
+  "sha": "2cae706f832003717aa6b9b19e447bd09ff08b06",
+  "language": "TypeScript",
+  "reference": "typescript",
+  "mismatchNote": null,
+  "files": 233,
+  "sourceFilesParsed": 92,
+  "filesLinked": 63,
+  "toolEdges": 85,
+  "stack": {
+    "languages": [
+      "TypeScript"
+    ],
+    "frameworks": [
+      "React",
+      "Angular"
+    ],
+    "packageManagers": [
+      "npm",
+      "yarn"
+    ],
+    "databases": [],
+    "confidence": 82
+  },
+  "entryPoints": {
+    "expected": [
+      "apps/products/src/main.ts",
+      "apps/cart/src/main.tsx"
+    ],
+    "source": "Nx app projects: each app's src/main; libraries are reached through tsconfig.base.json paths inherited with extends",
+    "detected": [
+      "apps/cart/src/main.tsx",
+      "apps/products/src/main.ts",
+      "libs/cart/cart-page/src/index.ts",
+      "libs/products/home-page/src/index.ts",
+      "libs/products/product-detail-page/src/index.ts",
+      "libs/shared/e2e-utils/src/index.ts",
+      "libs/shared/header/src/index.ts",
+      "libs/shared/jsxify/src/index.ts"
+    ],
+    "found": [
+      "apps/products/src/main.ts",
+      "apps/cart/src/main.tsx"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 24,
+    "graphMs": 7,
+    "analysisMs": 5
+  },
+  "edges": {
+    "level": "file",
+    "referenceEdges": 85,
+    "toolEdgesJudged": 85,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 85,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 40,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": [
+    "79 bare import specifiers the compiler could not resolve without node_modules (external packages or workspace packages); tool edges into workspace packages from those files are not judged."
+  ]
+}

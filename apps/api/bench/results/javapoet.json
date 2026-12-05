@@ -28,9 +28,9 @@
     "missed": []
   },
   "timing": {
-    "extractMs": 2,
-    "graphMs": 4,
-    "analysisMs": 1
+    "extractMs": 6,
+    "graphMs": 10,
+    "analysisMs": 4
   },
   "edges": null,
   "impact": null

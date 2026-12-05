@@ -43,9 +43,9 @@
     "missed": []
   },
   "timing": {
-    "extractMs": 9,
-    "graphMs": 7,
-    "analysisMs": 1
+    "extractMs": 12,
+    "graphMs": 12,
+    "analysisMs": 2
   },
   "edges": {
     "level": "file",
