@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowRight, FileCode2, GitBranch, TestTube, X, Zap } from "lucide-react";
 import type { ImpactReport } from "@repo-doctor/shared";
 import { Markdown } from "./Markdown";
+import { ScoreBreakdown } from "./ScoreBreakdown";
 
 interface ImpactPanelProps {
   impact: ImpactReport;
@@ -10,6 +11,7 @@ interface ImpactPanelProps {
 const RELATIONSHIP_LABELS: Record<string, { label: string; color: string }> = {
   "imported-by": { label: "Imported by", color: "var(--accent)" },
   "imports": { label: "Imports", color: "var(--text-muted)" },
+  "tested-by": { label: "Tested by", color: "var(--color-primary)" },
   "co-changed": { label: "Co-changed", color: "#f59e0b" },
   "same-domain": { label: "Same domain", color: "#8b5cf6" }
 };
@@ -46,7 +48,9 @@ export function ImpactPanel({ impact, onClose }: ImpactPanelProps) {
             <GitBranch aria-hidden="true" />
             <div>
               <span className="metric-value">{impact.impactRadius}</span>
-              <span className="metric-label">Impact radius</span>
+              <span className="metric-label" title="Non-test files that import this file, directly or through a chain of imports">
+                Impact radius
+              </span>
             </div>
           </div>
           <div className="impact-metric">
@@ -57,6 +61,14 @@ export function ImpactPanel({ impact, onClose }: ImpactPanelProps) {
             </div>
           </div>
         </div>
+
+        {impact.graphSource === "heuristic" && (
+          <p className="graph-source-warning" role="note">
+            The source code could not be parsed, so these relationships are guessed from file names. Treat them as leads, not facts.
+          </p>
+        )}
+
+        {impact.riskBreakdown && <ScoreBreakdown factors={impact.riskBreakdown} total={impact.breakageRisk} title="How breakage risk is calculated" />}
 
         <div className="impact-explanation">
           <Markdown text={impact.explanation} />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NormalizedRepoModel } from "@repo-doctor/shared";
-import { generateAiReport, fallbackReport } from "./ai.js";
+import { findUnsupportedClaims, generateAiReport, fallbackReport } from "./ai.js";
 import type { DeterministicAnalysis } from "./analyzer.js";
 
 const model: NormalizedRepoModel = {
@@ -75,5 +75,23 @@ describe("AI Report Service", () => {
     const report = fallbackReport(model, analysis);
     expect(report.explanation).toContain("Suggested Reading");
     expect(report.explanation).toContain("Recommended Action");
+  });
+});
+
+describe("AI grounding", () => {
+  const withFiles: NormalizedRepoModel = { ...model, files: [...model.files, { path: "src/server.ts", size: 10, extension: "ts" }] };
+
+  it("accepts text that only cites real files, computed scores and technology names", () => {
+    const text = "Start with `README.md`, then `server.ts` (a Node.js entry). The debt score is 20/100 at 80/100 confidence.";
+    expect(findUnsupportedClaims(text, withFiles, analysis)).toEqual([]);
+  });
+
+  it("flags invented files and scores the analysis never computed", () => {
+    const text = "The core logic lives in src/billing/ledger.ts, which carries a risk of 87/100.";
+    expect(findUnsupportedClaims(text, withFiles, analysis)).toEqual(['unknown file "src/billing/ledger.ts"', 'uncomputed score "87/100"']);
+  });
+
+  it("labels deterministic output as such", async () => {
+    expect((await generateAiReport(model, analysis)).source).toBe("deterministic");
   });
 });

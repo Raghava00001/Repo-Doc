@@ -2,6 +2,10 @@
 
 Repo Doctor is a developer-focused, monorepo-ready onboarding tool that turns unfamiliar or massive codebases into actionable developer playbooks in minutes.
 
+**[▶ Try the live demo](https://raghava00001.github.io/Repo-Doc/)**: explore three sample analyses in your browser, no setup needed. To analyse your own GitHub repositories, run Repo Doctor yourself ([Getting Started](#-getting-started-local-setup)).
+
+**Measured accuracy:** on 14 real open-source repositories its import graph agrees with the TypeScript compiler, Python's own parser and `go list` on **99.9% of edges (100% recall)**; see [How accurate is it?](#-how-accurate-is-it).
+
 ![Repo Doctor Dashboard Overview](docs/assets/screenshots/02-dashboard-overview.png)
 
 ---
@@ -103,9 +107,30 @@ Repo Doctor ships with **three fully pre-analyzed demo repositories** in the web
 3. **FastAPI ML Inference (Python)**: An ML pipeline exposing endpoints for prediction modeling.
 
 ### How to Explore the Demo:
-1. Open the dashboard at `http://localhost:5173`.
+1. Open the **[live demo](https://raghava00001.github.io/Repo-Doc/)**, or your local dashboard at `http://localhost:5173`.
 2. Select any demo shortcut under the ingestion input (e.g., **Actix Ledger (Rust)**).
 3. Browse the directory tree, click files to see dependency impacts, or switch to the **Architecture** tab to trace request flows.
+
+> The sample repositories are illustrative data for exploring the interface. For results on real code, see the benchmark below or analyse a repository yourself.
+
+---
+
+## 📏 How accurate is it?
+
+Every number Repo Doctor shows comes from a documented, deterministic calculation; the dashboard shows the inputs of each score under **How this score is calculated**. The formulas, and what the analysis cannot see, are in **[docs/METHODOLOGY.md](docs/METHODOLOGY.md)**.
+
+Accuracy is measured, not assumed. `npm run bench -w apps/api` runs 16 public repositories, each pinned to a commit, through the production pipeline. It then compares the import graph with tools that share no code with Repo Doctor: the TypeScript compiler's resolver, Python's `ast` module and `go list`.
+
+| Measure | Result |
+|---|---|
+| Import edges (14 repos, 9,446 reference edges) | **99.9% precision, 100% recall** |
+| Impact sets (all files that depend on a file, 1,869 files) | **99.95% precision, 100% recall** |
+| Declared entry point detected | **15 of 15 repos** (ranked first in 14) |
+| Graph build time (up to 1,785 source files) | **under 0.2 s** |
+
+Repositories: ky, got, express, zod, date-fns, taxonomy (TS/JS); click, flask, requests, httpx, fastapi (Python); cobra, gin, chi (Go); ripgrep (Rust) and javapoet (Java) for entry points and coverage only. The full table, and an explanation for each of the 6 remaining disagreements, are in **[docs/BENCHMARK.md](docs/BENCHMARK.md)**.
+
+What this does *not* show: risk and debt scores use documented weights that have not been validated against real defect history. Read them as a ranking of where to look first, not as probabilities.
 
 ---
 
@@ -130,28 +155,28 @@ Repo Doctor is organized as a TypeScript monorepo using npm workspaces:
 ## 🚀 Getting Started (Local Setup)
 
 ### 1. Configure Environment
-Copy the example environment file:
+The API reads `apps/api/.env`. Copy the example file there (PowerShell: `Copy-Item .env.example apps/api/.env`):
 ```bash
 cp .env.example apps/api/.env
 ```
 
-Ensure your `.env` contains the required keys:
+The defaults work with the local databases from `docker compose up -d`. The keys you are most likely to change:
 ```env
-API_PORT=4000
 DATABASE_URL="postgresql://repo_doctor:repo_doctor@localhost:5432/repo_doctor?schema=public"
-REDIS_URL="redis://localhost:6379"
+REDIS_URL="redis://localhost:6379"          # optional: rate limits fall back to memory without it
+JWT_SECRET="replace-with-a-long-random-secret"  # required in production: 32+ random characters
 
 # (Optional) Server-wide GitHub token. Raises rate limits for PUBLIC repositories only:
 # it is never used to read private repositories (see "Private repositories" below).
-GITHUB_TOKEN="your_github_personal_access_token"
+GITHUB_TOKEN=""
 
-# (Optional) AI Summarization Keys
-GEMINI_API_KEY="your_google_gemini_api_key"
-OPENAI_API_KEY="your_openai_api_key"
+# (Optional) AI explanations. Without a key, a template summary is used.
+GEMINI_API_KEY=""
+OPENAI_API_KEY=""
 ```
 
 > [!NOTE]
-> If `DATABASE_URL` is omitted, Repo Doctor will run in **Demo-Only mode**. Scanning new repositories is disabled, but all built-in sample repos and visual trees are fully interactive.
+> Without the API running, the dashboard still works with its three sample repositories (this is what the live demo is). Analysing a new repository needs the API and PostgreSQL.
 
 ### 2. Install & Start Development Servers
 Run the following commands from the root directory:

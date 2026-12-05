@@ -172,3 +172,59 @@ describe("joinPath", () => {
     expect(joinPath("", "./x")).toBe("x");
   });
 });
+
+describe("python resolution found by the benchmark (pallets/click)", () => {
+  it("does not mistake a standard-library import for a module inside a package", () => {
+    const sources = new Map([["src/click/_compat.py", "from types import TracebackType\nfrom .types import ParamType\n"]]);
+    const graph = buildImportGraph(sources, [...sources.keys(), "src/click/__init__.py", "src/click/types.py"]);
+    expect(graph["src/click/_compat.py"]).toEqual(["src/click/types.py"]); // only the relative import
+  });
+
+  it("still resolves packages under a plain source directory", () => {
+    const sources = new Map([["examples/complex/complex/commands/cmd_init.py", "from complex.cli import pass_environment\n"]]);
+    const graph = buildImportGraph(sources, [...sources.keys(), "examples/complex/complex/__init__.py", "examples/complex/complex/cli.py"]);
+    expect(graph["examples/complex/complex/commands/cmd_init.py"]).toEqual(["examples/complex/complex/cli.py"]);
+  });
+
+  it("ignores import statements quoted inside strings", () => {
+    const sources = new Map([["tests/test_imports.py", 'IMPORT_TEST = b"""\nimport click\n"""\nimport json\n']]);
+    const graph = buildImportGraph(sources, [...sources.keys(), "click.py"]);
+    expect(graph["tests/test_imports.py"]).toEqual([]);
+  });
+});
+
+describe("javascript resolution found by the benchmark", () => {
+  it("resolves require('..') and require('../../') to the directory's index (expressjs/express)", () => {
+    const sources = new Map([
+      ["examples/auth/index.js", "var express = require('../../');\n"],
+      ["lib/router/route.js", "const utils = require('..');\n"]
+    ]);
+    const graph = buildImportGraph(sources, [...sources.keys(), "index.js", "lib/index.js"]);
+    expect(graph["examples/auth/index.js"]).toEqual(["index.js"]);
+    expect(graph["lib/router/route.js"]).toEqual(["lib/index.js"]);
+  });
+
+  it("maps a package's own name through conditional exports to its source (sindresorhus/got)", () => {
+    const sources = new Map([["documentation/examples/runkit-example.js", "import got from 'got';\n"]]);
+    const graph = buildImportGraph(sources, [...sources.keys(), "source/index.ts"], {
+      packageJsons: new Map([["package.json", JSON.stringify({ name: "got", exports: { types: "./dist/source/index.d.ts", default: "./dist/source/index.js" } })]])
+    });
+    expect(graph["documentation/examples/runkit-example.js"]).toEqual(["source/index.ts"]);
+  });
+
+  it("falls back to declaration files for type-only modules (shadcn-ui/taxonomy)", () => {
+    const sources = new Map([["components/nav.tsx", 'import { MainNavItem } from "types"\n']]);
+    const graph = buildImportGraph(sources, [...sources.keys(), "types/index.d.ts"], {
+      tsConfigs: new Map([["tsconfig.json", '{ "compilerOptions": { "baseUrl": "." } }']])
+    });
+    expect(graph["components/nav.tsx"]).toEqual(["types/index.d.ts"]);
+  });
+
+  it("ignores imports inside template literals and comment lines (colinhacks/zod)", () => {
+    const sources = new Map([
+      ["packages/tsc/generate.ts", 'const cfg = { imports: [`import * as z from "./zod";`] };\n/**\n * import { x } from "./doc";\n */\n// import "./old";\nimport { real } from "./real";\n']
+    ]);
+    const graph = buildImportGraph(sources, [...sources.keys(), "packages/tsc/zod.ts", "packages/tsc/doc.ts", "packages/tsc/old.ts", "packages/tsc/real.ts"]);
+    expect(graph["packages/tsc/generate.ts"]).toEqual(["packages/tsc/real.ts"]);
+  });
+});

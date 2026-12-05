@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NormalizedRepoModel } from "@repo-doctor/shared";
 import { analyzeRepository } from "./analyzer.js";
+import { buildArchitectureExplanation, traceImportFlow } from "./explanation.js";
 
 const model: NormalizedRepoModel = {
   metadata: {
@@ -93,5 +94,34 @@ describe("architecture explanation", () => {
     expect(arch.riskNarrative.length).toBeGreaterThan(20);
     // Should mention the debt score
     expect(arch.riskNarrative).toContain("/100");
+  });
+});
+
+describe("data flow evidence", () => {
+  it("follows real imports from the entry point into new layers, citing each import", () => {
+    const steps = traceImportFlow(
+      {
+        "src/server.ts": ["src/config.ts", "src/routes/orders.ts"],
+        "src/routes/orders.ts": ["src/services/orders.ts", "src/routes/helpers.ts"],
+        "src/services/orders.ts": ["src/db/client.ts"],
+        "src/routes/users.ts": ["src/services/orders.ts"],
+        "src/server.test.ts": ["src/server.ts"]
+      },
+      ["src/server.ts"]
+    );
+    expect(steps.map((step) => step.file)).toEqual(["src/server.ts", "src/routes/orders.ts", "src/services/orders.ts", "src/db/client.ts"]);
+    expect(steps.map((step) => step.label)).toEqual(["Entry Point", "Request Routing", "Business Logic", "Data Layer"]);
+    expect(steps[2].evidence).toBe("src/routes/orders.ts imports src/services/orders.ts");
+    expect(steps.every((step) => step.verified)).toBe(true);
+  });
+
+  it("marks folder-name guesses as unverified when there is no import graph", () => {
+    const arch = buildArchitectureExplanation(model, analyzeRepository(model));
+    const guessed = arch.dataFlow.filter((step) => step.label !== "Entry Point");
+    expect(guessed.length).toBeGreaterThan(0);
+    for (const step of guessed) {
+      expect(step.verified).toBe(false);
+      expect(step.evidence).toMatch(/Guessed from folder names/);
+    }
   });
 });

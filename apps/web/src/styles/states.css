@@ -301,3 +301,16 @@
   filter: brightness(1.1);
   box-shadow: 0 4px 12px rgba(239, 68, 68, 0.2);
 }
+
+.demo-only-notice {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.demo-only-notice a {
+  color: var(--color-blue);
+}

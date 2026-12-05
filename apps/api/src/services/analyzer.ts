@@ -143,15 +143,56 @@ export function detectStack(model: NormalizedRepoModel): StackDetection {
   };
 }
 
+const NOT_AN_ENTRY_DIR = /(^|\/)(tests?|__tests__|_?examples?|benches|docs?|docs_src|testdata|fixtures|node_modules)\//;
+const SOURCE_EXTENSIONS = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "py", "go", "rs"];
+
+/**
+ * Entry points, best evidence first: what the manifests declare (resolved to source
+ * files), then files whose path follows a framework or language convention.
+ */
 function detectEntryPoints(model: NormalizedRepoModel) {
+  const files = new Set(model.files.map((file) => file.path));
+  const declared = model.manifests.flatMap((manifest) => manifest.declaredEntries ?? []).map((stem) => resolveDeclaredEntry(stem, files));
+  const conventional = conventionalEntryPoints(model);
+  return [...new Set([...declared.filter((path): path is string => path !== null && !NOT_AN_ENTRY_DIR.test(path)), ...conventional])].slice(0, 8);
+}
+
+/**
+ * A declared path points at build output or omits the extension: "./dist/source/index.js"
+ * is source/index.ts, "flask/cli" is src/flask/cli.py. Try those mappings in order.
+ */
+export function resolveDeclaredEntry(stem: string, files: Set<string>): string | null {
+  const outDir = /(^|\/)(dist|build|lib|out|distribution)\//;
+  const bases = [stem, stem.replace(outDir, "$1"), stem.replace(outDir, "$1src/")];
+  for (const base of new Set(bases)) {
+    const bare = base.replace(/\.d\.ts$/, "").replace(/\.(m|c)?jsx?$/, "");
+    const slash = bare.lastIndexOf("/");
+    const srcVariant = slash === -1 ? `src/${bare}` : `${bare.slice(0, slash)}/src/${bare.slice(slash + 1)}`;
+    const candidates = [
+      base,
+      ...SOURCE_EXTENSIONS.map((ext) => `${bare}.${ext}`),
+      ...["ts", "tsx", "js", "mjs", "cjs"].map((ext) => `${bare}/index.${ext}`),
+      `${bare}/__init__.py`,
+      `src/${bare}.py`,
+      `src/${bare}/__init__.py`,
+      `${srcVariant}.py`
+    ];
+    const hit = candidates.find((candidate) => files.has(candidate) && !candidate.endsWith(".d.ts"));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function conventionalEntryPoints(model: NormalizedRepoModel) {
   const candidates = [
     /(^|\/)(src|source|lib)\/(main|index|server|app)\.(ts|tsx|js|jsx|mjs|cjs)$/,
     /^(index|main|server|app)\.(ts|js|mjs|cjs)$/,
     /(^|\/)__main__\.py$/,
     /^(src\/)?[\w-]+\/__init__\.py$/,
     /(^|\/)main\.rs$/,
+    /(^|\/)(src\/)?app\/layout\.(tsx|jsx|ts|js)$/,
     /app\/page\./,
-    /pages\/index\./,
+    /pages\/(index|_app)\./,
     /cmd\/.*\/main\.go$/,
     /main\.go$/,
     /src\/lib\.rs$/,
@@ -160,7 +201,7 @@ function detectEntryPoints(model: NormalizedRepoModel) {
     /Application\.java$/
   ];
   return model.files
-    .filter((file) => !/(^|\/)(tests?|examples?|benches|docs?|node_modules)\//.test(file.path))
+    .filter((file) => !NOT_AN_ENTRY_DIR.test(file.path) && !isTestFileName(file.path))
     .filter((file) => candidates.some((candidate) => candidate.test(file.path)))
     .map((file) => file.path)
     // Shallow paths first: the top-level entry beats a nested one.
@@ -196,3 +237,7 @@ function summarizeDeterministically(model: NormalizedRepoModel, stack: StackDete
   return `${model.metadata.fullName} is a ${stackText} repository with ${model.files.length} indexed files, ${model.manifests.length} dependency manifests, and ${model.recentCommits.length} recent commits analyzed.`;
 }
 
+
+function isTestFileName(path: string) {
+  return /(\.(test|spec)\.|_test\.(go|py)$|(^|\/)test_[^/]+\.py$)/.test(path);
+}

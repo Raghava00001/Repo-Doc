@@ -1,0 +1,62 @@
+{
+  "name": "cobra",
+  "repo": "spf13/cobra",
+  "sha": "adbc8813901bba65827259daa8e22ff94ec1f30e",
+  "language": "Go",
+  "reference": "go",
+  "mismatchNote": null,
+  "files": 66,
+  "sourceFilesParsed": 36,
+  "filesLinked": 26,
+  "toolEdges": 173,
+  "stack": {
+    "languages": [
+      "Go"
+    ],
+    "frameworks": [],
+    "packageManagers": [
+      "go modules"
+    ],
+    "databases": [],
+    "confidence": 58
+  },
+  "entryPoints": {
+    "expected": [
+      "cobra.go"
+    ],
+    "source": "library: root package of module github.com/spf13/cobra",
+    "detected": [
+      "cobra.go"
+    ],
+    "found": [
+      "cobra.go"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 2,
+    "graphMs": 3,
+    "analysisMs": 1
+  },
+  "edges": {
+    "level": "package",
+    "referenceEdges": 1,
+    "toolEdgesJudged": 1,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 1,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 1,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": [
+    "Compared at package level, over the packages `go list ./...` loads (it skips testdata/, _* and .* directories)."
+  ]
+}

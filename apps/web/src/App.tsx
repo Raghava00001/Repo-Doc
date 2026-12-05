@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import type { DependencyManifest, ImpactReport, RepoAnalysis, RepoFile } from "@repo-doctor/shared";
 import {
+  DEMO_ONLY,
   fetchAnalysisFiles,
   fetchImpact,
   getIndexJob,
@@ -59,6 +60,10 @@ export function App() {
   // Restore the session from the cookie on load.
   useEffect(() => {
     localStorage.removeItem(LEGACY_AUTH_KEY);
+    if (DEMO_ONLY) {
+      setCheckingSession(false);
+      return;
+    }
     getCurrentUser()
       .then(setUser)
       .catch(() => setUser(null))
@@ -231,14 +236,25 @@ export function App() {
           </div>
         </header>
 
-        <AuthPanel
-          user={user}
-          checking={checkingSession}
-          onUserChange={setUser}
-          onSignOut={endSession}
-          onError={setError}
-          onNotice={setStatus}
-        />
+        {DEMO_ONLY ? (
+          <p className="demo-only-notice" role="note">
+            You are viewing the hosted demo: explore the three sample analyses below. To analyse your own GitHub repository, run Repo Doctor
+            yourself (see the{" "}
+            <a href="https://github.com/Raghava00001/Repo-Doc#readme" target="_blank" rel="noreferrer">
+              README
+            </a>
+            ).
+          </p>
+        ) : (
+          <AuthPanel
+            user={user}
+            checking={checkingSession}
+            onUserChange={setUser}
+            onSignOut={endSession}
+            onError={setError}
+            onNotice={setStatus}
+          />
+        )}
 
         <RepoIngest
           repoUrl={repoUrl}

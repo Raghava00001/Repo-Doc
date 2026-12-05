@@ -25,6 +25,12 @@ export interface DependencyManifest {
   ecosystem: string;
   dependencies: string[];
   devDependencies: string[];
+  /**
+   * Entry points the manifest itself declares (package.json main/exports/bin, pyproject
+   * console scripts, Cargo [[bin]] paths, the Go module's root file), as repo-relative
+   * path stems. The analyzer resolves them to files and ranks them above path guesses.
+   */
+  declaredEntries?: string[];
 }
 
 export interface RecentCommit {
@@ -56,11 +62,26 @@ export interface ReadingStep {
   why: string;
 }
 
+/**
+ * One term of a score, with the evidence behind it, so every number the UI shows can be
+ * traced back to how it was calculated.
+ */
+export interface ScoreFactor {
+  /** What is measured, e.g. "Recent churn". */
+  label: string;
+  /** The observed value in words, e.g. "changed in 4 of the last 30 commits". */
+  evidence: string;
+  points: number;
+  maxPoints: number;
+}
+
 export interface FragileModule {
   path: string;
   risk: number;
   reasons: string[];
   recommendedAction: string;
+  /** How `risk` was calculated. Absent on analyses created before v1.2. */
+  breakdown?: ScoreFactor[];
 }
 
 export interface RoadmapItem {
@@ -112,7 +133,8 @@ export interface RepoAnalysis {
 
 export interface ImpactEdge {
   path: string;
-  relationship: "imports" | "imported-by" | "co-changed" | "same-domain";
+  /** "tested-by": a test file imports the target; it is listed but never counted as a dependent. */
+  relationship: "imports" | "imported-by" | "tested-by" | "co-changed" | "same-domain";
   strength: number;
 }
 
@@ -125,6 +147,10 @@ export interface ImpactReport {
   nearbyTests: string[];
   likelyUpdates: string[];
   explanation: string;
+  /** How `breakageRisk` was calculated. */
+  riskBreakdown?: ScoreFactor[];
+  /** "imports": edges are parsed imports. "heuristic": path-name guesses, shown with a warning. */
+  graphSource?: "imports" | "heuristic";
 }
 
 // --- Senior Engineer Explanation ---
@@ -141,6 +167,13 @@ export interface DataFlowStep {
   label: string;
   file: string;
   description: string;
+  /**
+   * Why this step is in the flow. With a parsed import graph it names the import that
+   * links it to the previous step; otherwise it says the step was guessed from folder names.
+   */
+  evidence?: string;
+  /** True when the link to the previous step is a parsed import, not a naming guess. */
+  verified?: boolean;
 }
 
 export interface ArchitectureExplanation {

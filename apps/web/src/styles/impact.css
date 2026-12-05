@@ -300,3 +300,85 @@
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+
+/* Score breakdown: how a risk number was calculated */
+.score-breakdown {
+  margin-top: 10px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.score-breakdown summary {
+  cursor: pointer;
+  color: var(--color-blue);
+  font-weight: 600;
+}
+
+.score-breakdown table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+
+.score-breakdown th,
+.score-breakdown td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: middle;
+}
+
+.score-breakdown thead th {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.score-breakdown tbody th,
+.score-breakdown tfoot th {
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.score-breakdown .score-points {
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-bar {
+  display: inline-block;
+  width: 48px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.score-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--color-amber);
+}
+
+.graph-source-warning {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  border-radius: 8px;
+  color: var(--color-amber);
+  font-size: 0.8125rem;
+}
+
+.flow-step-evidence {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.flow-step-evidence.verified {
+  color: var(--color-primary);
+}
