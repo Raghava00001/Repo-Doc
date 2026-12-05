@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import type { RepoAnalysis } from "@repo-doctor/shared";
 import { cache } from "../cache.js";
 import { db } from "../db.js";
@@ -80,9 +81,9 @@ export async function runIndexingJob(repositoryId: string, jobId: string, url: s
       data: {
         repositoryId,
         commitSha: model.metadata.lastCommitSha ?? "unknown",
-        normalizedModel: model as any,
-        manifests: model.manifests as any,
-        recentCommits: model.recentCommits as any
+        normalizedModel: toJson(model),
+        manifests: toJson(model.manifests),
+        recentCommits: toJson(model.recentCommits)
       }
     });
 
@@ -90,16 +91,16 @@ export async function runIndexingJob(repositoryId: string, jobId: string, url: s
       data: {
         repositoryId,
         projectSummary: deterministic.projectSummary,
-        stack: deterministic.stack as any,
-        entryPoints: deterministic.entryPoints as any,
-        readingOrder: deterministic.readingOrder as any,
-        fragileModules: deterministic.fragileModules as any,
+        stack: toJson(deterministic.stack),
+        entryPoints: toJson(deterministic.entryPoints),
+        readingOrder: toJson(deterministic.readingOrder),
+        fragileModules: toJson(deterministic.fragileModules),
         debtScore: deterministic.debtScore,
         debtBand: deterministic.debtBand,
-        readFirst: deterministic.readFirst as any,
-        fixFirst: deterministic.fixFirst as any,
+        readFirst: toJson(deterministic.readFirst),
+        fixFirst: toJson(deterministic.fixFirst),
         aiExplanation: aiReport.explanation,
-        architecture: deterministic.architecture as any
+        architecture: toJson(deterministic.architecture)
       }
     });
 
@@ -156,4 +157,9 @@ export function toSharedAnalysis(analysis: {
     architecture: (analysis.architecture as RepoAnalysis["architecture"]) ?? defaultArchitecture,
     generatedAt: analysis.createdAt.toISOString()
   };
+}
+
+/** A value for a Prisma Json column: the JSON round trip drops undefined fields, as the column would. */
+function toJson(value: unknown): Prisma.InputJsonValue {
+  return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 }

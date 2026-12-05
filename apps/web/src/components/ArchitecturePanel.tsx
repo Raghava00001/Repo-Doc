@@ -1,5 +1,6 @@
 import { ArrowRight, Ban, Eye, Folder, Layers, Map, Play } from "lucide-react";
 import type { ArchitectureExplanation } from "@repo-doctor/shared";
+import { Markdown } from "./Markdown";
 
 interface ArchitecturePanelProps {
   architecture: ArchitectureExplanation;
@@ -26,7 +27,9 @@ export function ArchitecturePanel({ architecture, onFileClick }: ArchitecturePan
       {architecture.riskNarrative && (
         <div className="arch-risk-narrative">
           <span className="eyebrow">Risk assessment</span>
-          <p dangerouslySetInnerHTML={{ __html: renderBold(architecture.riskNarrative) }} />
+          {/* The narrative quotes repository file paths, which anyone can name: render it as React
+              elements, never as HTML. */}
+          <Markdown text={architecture.riskNarrative} />
         </div>
       )}
 
@@ -141,6 +144,3 @@ export function ArchitecturePanel({ architecture, onFileClick }: ArchitecturePan
   );
 }
 
-function renderBold(text: string): string {
-  return text.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
-}

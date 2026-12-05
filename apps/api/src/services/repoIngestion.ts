@@ -29,14 +29,15 @@ export async function assertRepositoryAccess(url: string, access: GitHubAccess) 
       throw new HttpError(403, "This is a private repository. Add your own GitHub token in Settings to index it.");
     }
     return response.data;
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof HttpError) throw error;
-    if (error?.status === 404) {
+    const { status } = asGitHubError(error);
+    if (status === 404) {
       throw new HttpError(404, access.userToken
         ? "Repository not found, or your GitHub token cannot access it."
         : "Repository not found. If it is private, add your own GitHub token in Settings.");
     }
-    if (error?.status === 401) throw new HttpError(400, "Your saved GitHub token was rejected by GitHub. Update it in Settings.");
+    if (status === 401) throw new HttpError(400, "Your saved GitHub token was rejected by GitHub. Update it in Settings.");
     throw error;
   }
 }
@@ -44,17 +45,19 @@ export async function assertRepositoryAccess(url: string, access: GitHubAccess) 
 async function withRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 500): Promise<T> {
   try {
     return await fn();
-  } catch (error: any) {
-    const isRateLimit = error?.status === 403 && (
-      error?.headers?.["x-ratelimit-remaining"] === "0" || 
-      String(error?.message).toLowerCase().includes("rate limit")
+  } catch (caught: unknown) {
+    const error = asGitHubError(caught);
+    const isRateLimit = error.status === 403 && (
+      error.headers?.["x-ratelimit-remaining"] === "0" ||
+      String(error.message).toLowerCase().includes("rate limit")
     );
-    const isServerError = error?.status >= 500 || !error?.status;
+    const isServerError = !error.status || error.status >= 500;
 
     if ((isRateLimit || isServerError) && retries > 0) {
       let sleepTime = delayMs;
-      if (isRateLimit && error?.headers?.["x-ratelimit-reset"]) {
-        const resetTime = parseInt(error.headers["x-ratelimit-reset"], 10) * 1000;
+      const reset = error.headers?.["x-ratelimit-reset"];
+      if (isRateLimit && reset) {
+        const resetTime = parseInt(reset, 10) * 1000;
         sleepTime = Math.max(resetTime - Date.now(), delayMs);
       }
       // Cap sleep time at 5 seconds for responsive local checks
@@ -63,8 +66,13 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 500): P
       await new Promise((resolve) => setTimeout(resolve, sleepTime));
       return withRetry(fn, retries - 1, delayMs * 2);
     }
-    throw error;
+    throw caught;
   }
+}
+
+/** The fields Octokit's request errors carry; anything else reads as having none. */
+function asGitHubError(error: unknown): { status?: number; message?: string; headers?: Record<string, string | undefined> } {
+  return typeof error === "object" && error !== null ? (error as { status?: number; message?: string; headers?: Record<string, string | undefined> }) : {};
 }
 
 export const MAX_FILES = 5000;
