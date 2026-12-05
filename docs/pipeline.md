@@ -2,14 +2,30 @@
 
 ## Stages
 
-1. `queued`: Repository URL accepted and ownership checked.
-2. `fetching`: GitHub metadata, tree, dependency manifests, and recent commits are fetched.
-3. `modeling`: Files are grouped by responsibility and important flows are inferred.
-4. `scoring`: Stack, entry points, reading order, fragile modules, debt score, and action suggestions are calculated deterministically.
-5. `summarizing`: AI turns the calculated findings into a plain-English summary.
-6. `ready`: Analysis is cached and visible to users.
-7. `failed`: Error details are recorded for admin triage.
+An `IndexJob` row moves through these statuses:
 
-## Worker Split
+1. `queued`: the repository URL was accepted and the user's access to it checked.
+2. `fetching`: a worker claimed the job and downloads GitHub metadata, recent commits and the
+   source tarball, then builds the import graph.
+3. `scoring`: stack, entry points, reading order, fragile modules, debt score and the
+   architecture explanation are calculated deterministically.
+4. `summarizing`: optional AI rephrases the findings; an answer that is not grounded in them is
+   replaced by a template.
+5. `ready`: the index, the analysis and the job status are written in one transaction.
+6. `failed`: the error is stored on the job and shown to the user.
 
-The current implementation includes an in-process background queue for a clean local start. In production, swap `services/jobQueue` for BullMQ, SQS, or a managed queue. Keep the API responsible for creating jobs and reading results.
+`modeling` exists in the database enum for older rows but is no longer used.
+
+## Queue
+
+Jobs live in PostgreSQL, so they survive restarts and can be shared by several API
+instances:
+
+- A worker claims the oldest queued job with `FOR UPDATE SKIP LOCKED`, so no two workers take
+  the same one, and runs at most `concurrency` jobs at a time.
+- A running job refreshes its lease (`lockedAt`) every 15 seconds.
+- A job whose lease is older than two minutes, or that is still active with no lease, is
+  re-queued, and after three attempts marked failed.
+- If a job's handler throws before recording its own result, the worker marks it failed.
+
+See `apps/api/src/services/jobQueue.ts`.

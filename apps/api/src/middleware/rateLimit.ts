@@ -13,6 +13,20 @@ interface Options {
 }
 
 /**
+ * Count one request and make sure the key expires, in one atomic step. Sending INCR and then
+ * PEXPIRE separately could leave a key with no expiry if the second call failed, and that
+ * client would stay blocked forever.
+ */
+const INCREMENT_WITH_WINDOW = `
+local count = redis.call("INCR", KEYS[1])
+local ttl = redis.call("PTTL", KEYS[1])
+if ttl < 0 then
+  redis.call("PEXPIRE", KEYS[1], ARGV[1])
+  ttl = tonumber(ARGV[1])
+end
+return { count, ttl }`;
+
+/**
  * Fixed-window rate limiter. With Redis configured, counters are shared by every API
  * instance; if Redis is unreachable it degrades to per-process counting rather than
  * failing requests.
@@ -38,10 +52,11 @@ export function rateLimit({ name, windowMs, max, key = defaultKey }: Options) {
   }
 
   async function countInRedis(k: string) {
-    const redisKey = `rl:${name}:${k}`;
-    const [[, count], [, ttl]] = (await redis!.multi().incr(redisKey).pttl(redisKey).exec()) as [[null, number], [null, number]];
-    if (ttl < 0) await redis!.pexpire(redisKey, windowMs);
-    return { count, resetMs: ttl < 0 ? windowMs : ttl };
+    const result = await redis!.eval(INCREMENT_WITH_WINDOW, 1, `rl:${name}:${k}`, windowMs);
+    if (!Array.isArray(result) || typeof result[0] !== "number" || typeof result[1] !== "number") {
+      throw new Error("unexpected rate-limit reply from Redis");
+    }
+    return { count: result[0], resetMs: result[1] };
   }
 
   return async (req: Request, res: Response, next: NextFunction) => {

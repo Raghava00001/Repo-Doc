@@ -93,7 +93,7 @@ function startSession(res: Response, user: DbUser, issueToken?: boolean) {
 }
 
 function cookieOptions() {
-  return { httpOnly: true, sameSite: "lax" as const, secure: env.NODE_ENV === "production", path: "/" };
+  return { httpOnly: true, sameSite: "lax" as const, secure: env.COOKIE_SECURE ?? env.NODE_ENV === "production", path: "/" };
 }
 
 function publicUser(user: DbUser) {
