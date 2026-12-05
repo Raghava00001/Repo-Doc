@@ -22,7 +22,7 @@ const model: NormalizedRepoModel = {
     { path: "src/routes/users.ts", size: 800, extension: "ts" },
     { path: "src/routes/orders.ts", size: 1200, extension: "ts" },
     { path: "src/services/userService.ts", size: 1500, extension: "ts" },
-    { path: "src/services/orderService.ts", size: 1800, extension: "ts" },
+    { path: "src/services/orderService.ts", size: 6000, extension: "ts" },
     { path: "src/middleware/auth.ts", size: 400, extension: "ts" },
     { path: "src/config/env.ts", size: 300, extension: "ts" },
     { path: "src/db.ts", size: 300, extension: "ts" },

@@ -1,0 +1,1260 @@
+[
+  {
+    "name": "ky",
+    "repo": "sindresorhus/ky",
+    "language": "TypeScript",
+    "snapshot": "7e1fd0ba60be6ae2c5aec0ef401393a54d98e372",
+    "snapshotDate": "2025-10-06",
+    "outcomeEnd": "2026-10-06",
+    "files": 22,
+    "futureCommits": 166,
+    "fixCommits": 60,
+    "fixedFiles": 14,
+    "baseRate": 0.6363636363636364,
+    "judged": true,
+    "auc": {
+      "score": 0.8526785714285714,
+      "churn": 0.6696428571428571,
+      "fanIn": 0.4955357142857143,
+      "size": 0.9285714285714286,
+      "untested": 0.41964285714285715
+    },
+    "aucWithout": {
+      "churn": 0.8348214285714286,
+      "fanIn": 0.8973214285714286,
+      "size": 0.6607142857142857,
+      "untested": 0.7678571428571429
+    },
+    "spearman": 0.6127386467037176,
+    "top": {
+      "size": 8,
+      "hits": 8,
+      "files": [
+        {
+          "path": "source/types/options.ts",
+          "score": 83,
+          "fixes": 8
+        },
+        {
+          "path": "source/core/Ky.ts",
+          "score": 64,
+          "fixes": 29
+        },
+        {
+          "path": "source/core/constants.ts",
+          "score": 63,
+          "fixes": 4
+        },
+        {
+          "path": "source/utils/body.ts",
+          "score": 43,
+          "fixes": 2
+        },
+        {
+          "path": "source/types/hooks.ts",
+          "score": 35,
+          "fixes": 5
+        },
+        {
+          "path": "source/index.ts",
+          "score": 27,
+          "fixes": 1
+        },
+        {
+          "path": "source/types/ResponsePromise.ts",
+          "score": 26,
+          "fixes": 1
+        },
+        {
+          "path": "source/types/ky.ts",
+          "score": 25,
+          "fixes": 3
+        }
+      ]
+    }
+  },
+  {
+    "name": "got",
+    "repo": "sindresorhus/got",
+    "language": "TypeScript",
+    "snapshot": "edc834840e33d933d5542f6d825af158fece2d13",
+    "snapshotDate": "2025-11-14",
+    "outcomeEnd": "2026-11-14",
+    "files": 32,
+    "futureCommits": 178,
+    "fixCommits": 52,
+    "fixedFiles": 15,
+    "baseRate": 0.46875,
+    "judged": true,
+    "auc": {
+      "score": 0.8960784313725491,
+      "churn": 0.8352941176470589,
+      "fanIn": 0.8333333333333334,
+      "size": 0.8294117647058824,
+      "untested": 0.3803921568627451
+    },
+    "aucWithout": {
+      "churn": 0.9,
+      "fanIn": 0.8823529411764706,
+      "size": 0.8784313725490196,
+      "untested": 0.8176470588235294
+    },
+    "spearman": 0.7604779301979043,
+    "top": {
+      "size": 8,
+      "hits": 8,
+      "files": [
+        {
+          "path": "source/core/options.ts",
+          "score": 96,
+          "fixes": 17
+        },
+        {
+          "path": "source/core/index.ts",
+          "score": 92,
+          "fixes": 26
+        },
+        {
+          "path": "source/core/errors.ts",
+          "score": 74,
+          "fixes": 4
+        },
+        {
+          "path": "source/core/response.ts",
+          "score": 68,
+          "fixes": 3
+        },
+        {
+          "path": "source/core/utils/timer.ts",
+          "score": 59,
+          "fixes": 1
+        },
+        {
+          "path": "source/core/timed-out.ts",
+          "score": 48,
+          "fixes": 2
+        },
+        {
+          "path": "source/as-promise/index.ts",
+          "score": 43,
+          "fixes": 4
+        },
+        {
+          "path": "source/core/diagnostics-channel.ts",
+          "score": 39,
+          "fixes": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "express",
+    "repo": "expressjs/express",
+    "language": "JavaScript",
+    "snapshot": "4453d83ccaed5c80f0c10a23d01216eff612ee56",
+    "snapshotDate": "2025-11-01",
+    "outcomeEnd": "2026-11-01",
+    "files": 51,
+    "futureCommits": 92,
+    "fixCommits": 5,
+    "fixedFiles": 3,
+    "baseRate": 0.058823529411764705,
+    "judged": false,
+    "auc": {
+      "score": 0.7708333333333334,
+      "churn": 0.8194444444444444,
+      "fanIn": 0.6423611111111112,
+      "size": 0.8298611111111112,
+      "untested": 0.6770833333333334
+    },
+    "aucWithout": {
+      "churn": 0.7638888888888888,
+      "fanIn": 0.8333333333333334,
+      "size": 0.7395833333333334,
+      "untested": 0.7430555555555556
+    },
+    "spearman": 0.2285069160129647,
+    "top": {
+      "size": 8,
+      "hits": 2,
+      "files": [
+        {
+          "path": "index.js",
+          "score": 61,
+          "fixes": 0
+        },
+        {
+          "path": "lib/utils.js",
+          "score": 47,
+          "fixes": 0
+        },
+        {
+          "path": "lib/response.js",
+          "score": 43,
+          "fixes": 2
+        },
+        {
+          "path": "lib/request.js",
+          "score": 36,
+          "fixes": 2
+        },
+        {
+          "path": "lib/application.js",
+          "score": 29,
+          "fixes": 0
+        },
+        {
+          "path": "lib/view.js",
+          "score": 23,
+          "fixes": 0
+        },
+        {
+          "path": "lib/express.js",
+          "score": 20,
+          "fixes": 0
+        },
+        {
+          "path": "examples/auth/index.js",
+          "score": 17,
+          "fixes": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "zod",
+    "repo": "colinhacks/zod",
+    "language": "TypeScript",
+    "snapshot": "6e968a3b49cbcb3bffc30c68634e80168e8f2a2e",
+    "snapshotDate": "2025-12-02",
+    "outcomeEnd": "2026-12-02",
+    "files": 219,
+    "futureCommits": 572,
+    "fixCommits": 191,
+    "fixedFiles": 79,
+    "baseRate": 0.3607305936073059,
+    "judged": true,
+    "auc": {
+      "score": 0.866003616636528,
+      "churn": 0.5424954792043399,
+      "fanIn": 0.7533453887884267,
+      "size": 0.8590415913200723,
+      "untested": 0.503119349005425
+    },
+    "aucWithout": {
+      "churn": 0.8622061482820976,
+      "fanIn": 0.8679475587703436,
+      "size": 0.7488245931283906,
+      "untested": 0.839376130198915
+    },
+    "spearman": 0.6280082475942734,
+    "top": {
+      "size": 8,
+      "hits": 5,
+      "files": [
+        {
+          "path": "packages/zod/src/v4/core/util.ts",
+          "score": 100,
+          "fixes": 25
+        },
+        {
+          "path": "packages/bench/metabench.ts",
+          "score": 85,
+          "fixes": 0
+        },
+        {
+          "path": "packages/zod/src/v4/core/checks.ts",
+          "score": 85,
+          "fixes": 10
+        },
+        {
+          "path": "packages/zod/src/v4/core/errors.ts",
+          "score": 85,
+          "fixes": 7
+        },
+        {
+          "path": "packages/zod/src/v4/core/schemas.ts",
+          "score": 82,
+          "fixes": 65
+        },
+        {
+          "path": "packages/bench/benchUtil.ts",
+          "score": 68,
+          "fixes": 0
+        },
+        {
+          "path": "packages/zod/src/v4/classic/schemas.ts",
+          "score": 62,
+          "fixes": 20
+        },
+        {
+          "path": "packages/docs/components/ecosystem.tsx",
+          "score": 60,
+          "fixes": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "date-fns",
+    "repo": "date-fns/date-fns",
+    "language": "TypeScript",
+    "snapshot": "dd66398305c2b015fba3c1b3d31ccff42ee8d4cf",
+    "snapshotDate": "2025-09-08",
+    "outcomeEnd": "2026-09-08",
+    "files": 1526,
+    "futureCommits": 307,
+    "fixCommits": 48,
+    "fixedFiles": 3,
+    "baseRate": 0.001965923984272608,
+    "judged": false,
+    "auc": {
+      "score": 0.6227839789888379,
+      "churn": 0.49868680236375573,
+      "fanIn": 0.6331801269424382,
+      "size": 0.7153644123440578,
+      "untested": 0.5609542569490041
+    },
+    "aucWithout": {
+      "churn": 0.6232217115342525,
+      "fanIn": 0.7144889472532283,
+      "size": 0.6327423943970234,
+      "untested": 0.7546509082950318
+    },
+    "spearman": 0.019097055201569953,
+    "top": {
+      "size": 8,
+      "hits": 0,
+      "files": [
+        {
+          "path": "src/locale/types.ts",
+          "score": 85,
+          "fixes": 0
+        },
+        {
+          "path": "src/types.ts",
+          "score": 85,
+          "fixes": 0
+        },
+        {
+          "path": "src/constants/index.ts",
+          "score": 81,
+          "fixes": 0
+        },
+        {
+          "path": "src/parse/_lib/utils.ts",
+          "score": 80,
+          "fixes": 0
+        },
+        {
+          "path": "src/locale/_lib/buildLocalizeFn/index.ts",
+          "score": 79,
+          "fixes": 0
+        },
+        {
+          "path": "src/locale/_lib/buildMatchFn/index.ts",
+          "score": 78,
+          "fixes": 0
+        },
+        {
+          "path": "src/constructFrom/index.ts",
+          "score": 70,
+          "fixes": 0
+        },
+        {
+          "path": "src/startOfWeek/index.ts",
+          "score": 70,
+          "fixes": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "taxonomy",
+    "repo": "shadcn-ui/taxonomy",
+    "language": "TypeScript",
+    "snapshot": "651f984e52edd65d40ccd55e299c1baeea3ff017",
+    "snapshotDate": "2023-04-29",
+    "outcomeEnd": "2024-04-28",
+    "files": 131,
+    "futureCommits": 0,
+    "fixCommits": 0,
+    "fixedFiles": 0,
+    "baseRate": 0,
+    "judged": false,
+    "auc": {
+      "score": null,
+      "churn": null,
+      "fanIn": null,
+      "size": null,
+      "untested": null
+    },
+    "aucWithout": {
+      "churn": null,
+      "fanIn": null,
+      "size": null,
+      "untested": null
+    },
+    "spearman": null,
+    "top": {
+      "size": 8,
+      "hits": 0,
+      "files": [
+        {
+          "path": "lib/auth.ts",
+          "score": 92,
+          "fixes": 0
+        },
+        {
+          "path": "env.mjs",
+          "score": 87,
+          "fixes": 0
+        },
+        {
+          "path": "components/icons.tsx",
+          "score": 86,
+          "fixes": 0
+        },
+        {
+          "path": "components/ui/button.tsx",
+          "score": 82,
+          "fixes": 0
+        },
+        {
+          "path": "lib/utils.ts",
+          "score": 69,
+          "fixes": 0
+        },
+        {
+          "path": "components/ui/use-toast.ts",
+          "score": 58,
+          "fixes": 0
+        },
+        {
+          "path": "types/index.d.ts",
+          "score": 56,
+          "fixes": 0
+        },
+        {
+          "path": "app/(marketing)/page.tsx",
+          "score": 53,
+          "fixes": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "nx-examples",
+    "repo": "nrwl/nx-examples",
+    "language": "TypeScript",
+    "snapshot": "d3efc1e856866e44f371b71cf957e6bbf39e20de",
+    "snapshotDate": "2025-05-05",
+    "outcomeEnd": "2026-05-05",
+    "files": 77,
+    "futureCommits": 79,
+    "fixCommits": 1,
+    "fixedFiles": 0,
+    "baseRate": 0,
+    "judged": false,
+    "auc": {
+      "score": null,
+      "churn": null,
+      "fanIn": null,
+      "size": null,
+      "untested": null
+    },
+    "aucWithout": {
+      "churn": null,
+      "fanIn": null,
+      "size": null,
+      "untested": null
+    },
+    "spearman": null,
+    "top": {
+      "size": 8,
+      "hits": 0,
+      "files": [
+        {
+          "path": "apps/cart-e2e/cypress.config.ts",
+          "score": 25,
+          "fixes": 0
+        },
+        {
+          "path": "apps/products-e2e/cypress.config.ts",
+          "score": 25,
+          "fixes": 0
+        },
+        {
+          "path": "libs/shared/cart/state/src/lib/+state/cart.reducer.ts",
+          "score": 20,
+          "fixes": 0
+        },
+        {
+          "path": "libs/shared/product/state/src/lib/+state/products.reducer.ts",
+          "score": 19,
+          "fixes": 0
+        },
+        {
+          "path": "apps/products/src/polyfills.ts",
+          "score": 18,
+          "fixes": 0
+        },
+        {
+          "path": "libs/cart/cart-page/src/lib/cart-cart-page/cart-cart-page.tsx",
+          "score": 18,
+          "fixes": 0
+        },
+        {
+          "path": "libs/shared/product/state/src/index.ts",
+          "score": 17,
+          "fixes": 0
+        },
+        {
+          "path": "libs/products/product-detail-page/src/lib/product-detail-page/product-detail-page.component.ts",
+          "score": 15,
+          "fixes": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "click",
+    "repo": "pallets/click",
+    "language": "Python",
+    "snapshot": "edbbe6e39141677ab82160540cf4a212670ddb02",
+    "snapshotDate": "2025-11-15",
+    "outcomeEnd": "2026-11-15",
+    "files": 32,
+    "futureCommits": 255,
+    "fixCommits": 49,
+    "fixedFiles": 12,
+    "baseRate": 0.375,
+    "judged": true,
+    "auc": {
+      "score": 0.9145833333333333,
+      "churn": 0.625,
+      "fanIn": 0.9041666666666667,
+      "size": 0.8708333333333333,
+      "untested": 0.1
+    },
+    "aucWithout": {
+      "churn": 0.9083333333333333,
+      "fanIn": 0.8895833333333333,
+      "size": 0.9125,
+      "untested": 0.74375
+    },
+    "spearman": 0.6987386529484331,
+    "top": {
+      "size": 8,
+      "hits": 7,
+      "files": [
+        {
+          "path": "src/click/__init__.py",
+          "score": 78,
+          "fixes": 0
+        },
+        {
+          "path": "src/click/core.py",
+          "score": 71,
+          "fixes": 13
+        },
+        {
+          "path": "src/click/utils.py",
+          "score": 61,
+          "fixes": 2
+        },
+        {
+          "path": "src/click/_compat.py",
+          "score": 57,
+          "fixes": 3
+        },
+        {
+          "path": "src/click/exceptions.py",
+          "score": 53,
+          "fixes": 1
+        },
+        {
+          "path": "src/click/termui.py",
+          "score": 44,
+          "fixes": 5
+        },
+        {
+          "path": "src/click/shell_completion.py",
+          "score": 41,
+          "fixes": 7
+        },
+        {
+          "path": "src/click/formatting.py",
+          "score": 37,
+          "fixes": 2
+        }
+      ]
+    }
+  },
+  {
+    "name": "flask",
+    "repo": "pallets/flask",
+    "language": "Python",
+    "snapshot": "88a65bb374e87a18816a780dbd4ae69d307aa85c",
+    "snapshotDate": "2025-10-14",
+    "outcomeEnd": "2026-10-14",
+    "files": 35,
+    "futureCommits": 60,
+    "fixCommits": 10,
+    "fixedFiles": 3,
+    "baseRate": 0.08571428571428572,
+    "judged": false,
+    "auc": {
+      "score": 0.8958333333333334,
+      "churn": 0.9791666666666666,
+      "fanIn": 0.7395833333333334,
+      "size": 0.78125,
+      "untested": 0.40625
+    },
+    "aucWithout": {
+      "churn": 0.7760416666666666,
+      "fanIn": 0.9791666666666666,
+      "size": 0.8645833333333334,
+      "untested": 0.875
+    },
+    "spearman": 0.389131098106825,
+    "top": {
+      "size": 8,
+      "hits": 2,
+      "files": [
+        {
+          "path": "src/flask/sansio/app.py",
+          "score": 88,
+          "fixes": 2
+        },
+        {
+          "path": "src/flask/helpers.py",
+          "score": 85,
+          "fixes": 0
+        },
+        {
+          "path": "src/flask/app.py",
+          "score": 74,
+          "fixes": 4
+        },
+        {
+          "path": "src/flask/__init__.py",
+          "score": 70,
+          "fixes": 0
+        },
+        {
+          "path": "src/flask/globals.py",
+          "score": 67,
+          "fixes": 0
+        },
+        {
+          "path": "src/flask/wrappers.py",
+          "score": 61,
+          "fixes": 0
+        },
+        {
+          "path": "src/flask/sansio/scaffold.py",
+          "score": 59,
+          "fixes": 0
+        },
+        {
+          "path": "src/flask/cli.py",
+          "score": 55,
+          "fixes": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "requests",
+    "repo": "psf/requests",
+    "language": "Python",
+    "snapshot": "70298332899f25826e35e42f8d83425124f755a5",
+    "snapshotDate": "2025-10-15",
+    "outcomeEnd": "2026-10-15",
+    "files": 21,
+    "futureCommits": 109,
+    "fixCommits": 10,
+    "fixedFiles": 12,
+    "baseRate": 0.5714285714285714,
+    "judged": true,
+    "auc": {
+      "score": 0.5,
+      "churn": 0.5370370370370371,
+      "fanIn": 0.49074074074074076,
+      "size": 0.5648148148148148,
+      "untested": 0.3611111111111111
+    },
+    "aucWithout": {
+      "churn": 0.5046296296296297,
+      "fanIn": 0.5601851851851852,
+      "size": 0.4675925925925926,
+      "untested": 0.3055555555555556
+    },
+    "spearman": 0.10782257098199591,
+    "top": {
+      "size": 8,
+      "hits": 5,
+      "files": [
+        {
+          "path": "src/requests/utils.py",
+          "score": 59,
+          "fixes": 3
+        },
+        {
+          "path": "src/requests/compat.py",
+          "score": 50,
+          "fixes": 0
+        },
+        {
+          "path": "src/requests/cookies.py",
+          "score": 45,
+          "fixes": 0
+        },
+        {
+          "path": "src/requests/adapters.py",
+          "score": 43,
+          "fixes": 1
+        },
+        {
+          "path": "src/requests/__init__.py",
+          "score": 41,
+          "fixes": 1
+        },
+        {
+          "path": "src/requests/exceptions.py",
+          "score": 41,
+          "fixes": 1
+        },
+        {
+          "path": "src/requests/sessions.py",
+          "score": 40,
+          "fixes": 3
+        },
+        {
+          "path": "docs/conf.py",
+          "score": 39,
+          "fixes": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "httpx",
+    "repo": "encode/httpx",
+    "language": "Python",
+    "snapshot": "def4778d622e8bf49a9fea4dda78cca4cf666d8a",
+    "snapshotDate": "2025-10-16",
+    "outcomeEnd": "2026-10-16",
+    "files": 23,
+    "futureCommits": 3,
+    "fixCommits": 0,
+    "fixedFiles": 0,
+    "baseRate": 0,
+    "judged": false,
+    "auc": {
+      "score": null,
+      "churn": null,
+      "fanIn": null,
+      "size": null,
+      "untested": null
+    },
+    "aucWithout": {
+      "churn": null,
+      "fanIn": null,
+      "size": null,
+      "untested": null
+    },
+    "spearman": null,
+    "top": {
+      "size": 8,
+      "hits": 0,
+      "files": [
+        {
+          "path": "httpx/_models.py",
+          "score": 91,
+          "fixes": 0
+        },
+        {
+          "path": "httpx/_types.py",
+          "score": 76,
+          "fixes": 0
+        },
+        {
+          "path": "httpx/_exceptions.py",
+          "score": 68,
+          "fixes": 0
+        },
+        {
+          "path": "httpx/_config.py",
+          "score": 66,
+          "fixes": 0
+        },
+        {
+          "path": "httpx/_urls.py",
+          "score": 64,
+          "fixes": 0
+        },
+        {
+          "path": "httpx/_client.py",
+          "score": 58,
+          "fixes": 0
+        },
+        {
+          "path": "httpx/_utils.py",
+          "score": 49,
+          "fixes": 0
+        },
+        {
+          "path": "httpx/_transports/default.py",
+          "score": 47,
+          "fixes": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "fastapi",
+    "repo": "fastapi/fastapi",
+    "language": "Python",
+    "snapshot": "c57ac7bdf3613798c94caceff562a41fa16d4a2d",
+    "snapshotDate": "2025-12-02",
+    "outcomeEnd": "2026-12-02",
+    "files": 766,
+    "futureCommits": 1852,
+    "fixCommits": 81,
+    "fixedFiles": 24,
+    "baseRate": 0.031331592689295036,
+    "judged": true,
+    "auc": {
+      "score": 0.9636399371069182,
+      "churn": 0.6033524258760108,
+      "fanIn": 0.7789757412398922,
+      "size": 0.9700415543575921,
+      "untested": 0.4280098831985624
+    },
+    "aucWithout": {
+      "churn": 0.9625730008984726,
+      "fanIn": 0.9721754267744834,
+      "size": 0.7818676999101527,
+      "untested": 0.8856693620844565
+    },
+    "spearman": 0.28521419496780115,
+    "top": {
+      "size": 8,
+      "hits": 3,
+      "files": [
+        {
+          "path": "fastapi/__init__.py",
+          "score": 93,
+          "fixes": 0
+        },
+        {
+          "path": "fastapi/encoders.py",
+          "score": 81,
+          "fixes": 1
+        },
+        {
+          "path": "fastapi/routing.py",
+          "score": 79,
+          "fixes": 14
+        },
+        {
+          "path": "fastapi/_compat/__init__.py",
+          "score": 69,
+          "fixes": 0
+        },
+        {
+          "path": "fastapi/exceptions.py",
+          "score": 69,
+          "fixes": 0
+        },
+        {
+          "path": "fastapi/responses.py",
+          "score": 68,
+          "fixes": 0
+        },
+        {
+          "path": "fastapi/security/__init__.py",
+          "score": 64,
+          "fixes": 0
+        },
+        {
+          "path": "fastapi/_compat/v2.py",
+          "score": 62,
+          "fixes": 7
+        }
+      ]
+    }
+  },
+  {
+    "name": "cobra",
+    "repo": "spf13/cobra",
+    "language": "Go",
+    "snapshot": "6dec1ae26659a130bdb4c985768d1853b0e1bc06",
+    "snapshotDate": "2025-05-31",
+    "outcomeEnd": "2026-05-31",
+    "files": 19,
+    "futureCommits": 16,
+    "fixCommits": 4,
+    "fixedFiles": 2,
+    "baseRate": 0.10526315789473684,
+    "judged": false,
+    "auc": {
+      "score": 0.8382352941176471,
+      "churn": 0.6176470588235294,
+      "fanIn": 0.6470588235294118,
+      "size": 0.7352941176470589,
+      "untested": 0.5
+    },
+    "aucWithout": {
+      "churn": 0.7941176470588235,
+      "fanIn": 0.7205882352941176,
+      "size": 0.75,
+      "untested": 0.8382352941176471
+    },
+    "spearman": 0.3637672472099628,
+    "top": {
+      "size": 8,
+      "hits": 2,
+      "files": [
+        {
+          "path": "command.go",
+          "score": 80,
+          "fixes": 0
+        },
+        {
+          "path": "completions.go",
+          "score": 80,
+          "fixes": 1
+        },
+        {
+          "path": "bash_completionsV2.go",
+          "score": 66,
+          "fixes": 0
+        },
+        {
+          "path": "cobra.go",
+          "score": 52,
+          "fixes": 0
+        },
+        {
+          "path": "bash_completions.go",
+          "score": 45,
+          "fixes": 0
+        },
+        {
+          "path": "fish_completions.go",
+          "score": 45,
+          "fixes": 1
+        },
+        {
+          "path": "flag_groups.go",
+          "score": 45,
+          "fixes": 0
+        },
+        {
+          "path": "powershell_completions.go",
+          "score": 45,
+          "fixes": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "gin",
+    "repo": "gin-gonic/gin",
+    "language": "Go",
+    "snapshot": "63dd3e60cab89c27fb66bce1423bd268d52abad1",
+    "snapshotDate": "2025-11-27",
+    "outcomeEnd": "2026-11-27",
+    "files": 56,
+    "futureCommits": 91,
+    "fixCommits": 14,
+    "fixedFiles": 9,
+    "baseRate": 0.16071428571428573,
+    "judged": true,
+    "auc": {
+      "score": 0.7848699763593381,
+      "churn": 0.7706855791962175,
+      "fanIn": 0.2966903073286052,
+      "size": 0.8037825059101655,
+      "untested": 0.5
+    },
+    "aucWithout": {
+      "churn": 0.7375886524822695,
+      "fanIn": 0.8333333333333334,
+      "size": 0.6300236406619385,
+      "untested": 0.7848699763593381
+    },
+    "spearman": 0.374106126013912,
+    "top": {
+      "size": 8,
+      "hits": 5,
+      "files": [
+        {
+          "path": "context.go",
+          "score": 64,
+          "fixes": 5
+        },
+        {
+          "path": "gin.go",
+          "score": 64,
+          "fixes": 1
+        },
+        {
+          "path": "binding/form_mapping.go",
+          "score": 44,
+          "fixes": 1
+        },
+        {
+          "path": "tree.go",
+          "score": 43,
+          "fixes": 3
+        },
+        {
+          "path": "recovery.go",
+          "score": 36,
+          "fixes": 1
+        },
+        {
+          "path": "internal/bytesconv/bytesconv.go",
+          "score": 35,
+          "fixes": 0
+        },
+        {
+          "path": "path.go",
+          "score": 35,
+          "fixes": 0
+        },
+        {
+          "path": "render/json.go",
+          "score": 33,
+          "fixes": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "chi",
+    "repo": "go-chi/chi",
+    "language": "Go",
+    "snapshot": "de0d16e6d23092aeef0b6e78f146799369160651",
+    "snapshotDate": "2025-10-09",
+    "outcomeEnd": "2026-10-09",
+    "files": 55,
+    "futureCommits": 39,
+    "fixCommits": 7,
+    "fixedFiles": 7,
+    "baseRate": 0.12727272727272726,
+    "judged": true,
+    "auc": {
+      "score": 0.9077380952380952,
+      "churn": 0.7797619047619048,
+      "fanIn": 0.6830357142857143,
+      "size": 0.9732142857142857,
+      "untested": 0.23809523809523808
+    },
+    "aucWithout": {
+      "churn": 0.8601190476190477,
+      "fanIn": 0.9672619047619048,
+      "size": 0.7574404761904762,
+      "untested": 0.8690476190476191
+    },
+    "spearman": 0.47365017937181364,
+    "top": {
+      "size": 8,
+      "hits": 3,
+      "files": [
+        {
+          "path": "mux.go",
+          "score": 100,
+          "fixes": 2
+        },
+        {
+          "path": "tree.go",
+          "score": 100,
+          "fixes": 1
+        },
+        {
+          "path": "chi.go",
+          "score": 97,
+          "fixes": 0
+        },
+        {
+          "path": "context.go",
+          "score": 91,
+          "fixes": 0
+        },
+        {
+          "path": "middleware/compress.go",
+          "score": 71,
+          "fixes": 1
+        },
+        {
+          "path": "pattern_fallback.go",
+          "score": 69,
+          "fixes": 0
+        },
+        {
+          "path": "pattern.go",
+          "score": 68,
+          "fixes": 0
+        },
+        {
+          "path": "chain.go",
+          "score": 67,
+          "fixes": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "ripgrep",
+    "repo": "BurntSushi/ripgrep",
+    "language": "Rust",
+    "snapshot": "57c190d56eedac90c061a238b63dbfed434fee50",
+    "snapshotDate": "2025-10-30",
+    "outcomeEnd": "2026-10-30",
+    "files": 86,
+    "futureCommits": 99,
+    "fixCommits": 7,
+    "fixedFiles": 4,
+    "baseRate": 0.046511627906976744,
+    "judged": false,
+    "auc": {
+      "score": 0.8582317073170732,
+      "churn": 0.7103658536585366,
+      "fanIn": 0.7576219512195121,
+      "size": 0.7317073170731707,
+      "untested": 0.5487804878048781
+    },
+    "aucWithout": {
+      "churn": 0.8140243902439024,
+      "fanIn": 0.8475609756097561,
+      "size": 0.8140243902439024,
+      "untested": 0.8780487804878049
+    },
+    "spearman": 0.26200876879515994,
+    "top": {
+      "size": 8,
+      "hits": 1,
+      "files": [
+        {
+          "path": "crates/matcher/src/lib.rs",
+          "score": 85,
+          "fixes": 0
+        },
+        {
+          "path": "crates/core/flags/defs.rs",
+          "score": 53,
+          "fixes": 0
+        },
+        {
+          "path": "crates/printer/src/util.rs",
+          "score": 53,
+          "fixes": 0
+        },
+        {
+          "path": "crates/globset/src/lib.rs",
+          "score": 52,
+          "fixes": 1
+        },
+        {
+          "path": "crates/core/flags/mod.rs",
+          "score": 49,
+          "fixes": 0
+        },
+        {
+          "path": "crates/printer/src/hyperlink/mod.rs",
+          "score": 49,
+          "fixes": 0
+        },
+        {
+          "path": "crates/searcher/src/line_buffer.rs",
+          "score": 48,
+          "fixes": 0
+        },
+        {
+          "path": "crates/searcher/src/searcher/mod.rs",
+          "score": 45,
+          "fixes": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "javapoet",
+    "repo": "square/javapoet",
+    "language": "Java",
+    "snapshot": "44afd4876cebc49b571c58d8e0119b35b087f93e",
+    "snapshotDate": "2023-09-23",
+    "outcomeEnd": "2024-09-22",
+    "files": 17,
+    "futureCommits": 17,
+    "fixCommits": 1,
+    "fixedFiles": 1,
+    "baseRate": 0.058823529411764705,
+    "judged": false,
+    "auc": {
+      "score": 0.46875,
+      "churn": 0.4375,
+      "fanIn": 0.46875,
+      "size": 0.59375,
+      "untested": 0.375
+    },
+    "aucWithout": {
+      "churn": 0.53125,
+      "fanIn": 0.53125,
+      "size": 0.40625,
+      "untested": 0.28125
+    },
+    "spearman": -0.0316899559502462,
+    "top": {
+      "size": 8,
+      "hits": 0,
+      "files": [
+        {
+          "path": "src/main/java/com/squareup/javapoet/Util.java",
+          "score": 83,
+          "fixes": 0
+        },
+        {
+          "path": "src/main/java/com/squareup/javapoet/AnnotationSpec.java",
+          "score": 32,
+          "fixes": 0
+        },
+        {
+          "path": "src/main/java/com/squareup/javapoet/TypeSpec.java",
+          "score": 32,
+          "fixes": 0
+        },
+        {
+          "path": "src/main/java/com/squareup/javapoet/ClassName.java",
+          "score": 25,
+          "fixes": 0
+        },
+        {
+          "path": "src/main/java/com/squareup/javapoet/CodeBlock.java",
+          "score": 25,
+          "fixes": 0
+        },
+        {
+          "path": "src/main/java/com/squareup/javapoet/CodeWriter.java",
+          "score": 25,
+          "fixes": 0
+        },
+        {
+          "path": "src/main/java/com/squareup/javapoet/FieldSpec.java",
+          "score": 25,
+          "fixes": 0
+        },
+        {
+          "path": "src/main/java/com/squareup/javapoet/JavaFile.java",
+          "score": 25,
+          "fixes": 0
+        }
+      ]
+    }
+  }
+]
