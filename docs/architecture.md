@@ -29,12 +29,13 @@ flowchart TB
         Analyzer["services/analyzer"]
         Indexer["services/repoIndexer"]
         Ingestion["services/repoIngestion"]
+        Graph["services/importGraph"]
         RiskCalc["services/risk"]
         ImpactSvc["services/impact"]
         ExplainSvc["services/explanation"]
         AISvc["services/ai"]
         Cache["cache (Redis + in-memory fallback)"]
-        JobQ["services/jobQueue"]
+        JobQ["services/jobQueue (Postgres-backed)"]
     end
 
     subgraph External["External Services"]
@@ -58,15 +59,17 @@ flowchart TB
     Routes --> ImpactSvc
     Indexer --> Ingestion
     Indexer --> Analyzer
-    Indexer --> JobQ
-    Ingestion -->|"rate-limited fetch"| GitHub
+    JobQ -->|"claims jobs"| Indexer
+    Ingestion -->|"metadata, commits, tarball"| GitHub
+    Ingestion --> Graph
     Analyzer --> RiskCalc
     Analyzer --> ExplainSvc
-    ExplainSvc --> AISvc
+    Indexer --> AISvc
     AISvc -->|"primary"| Gemini
     AISvc -->|"fallback"| OpenAI
-    AISvc -->|"offline fallback"| Analyzer
+    AISvc -->|"ungrounded or offline: template"| Analyzer
 
+    JobQ --> PG
     Indexer --> PG
     Indexer --> Cache
     Cache --> Redis
@@ -114,14 +117,15 @@ flowchart LR
 ## Main Boundaries
 
 - `routes`: HTTP request validation and response shaping
-- `services/repoIngestion`: GitHub metadata, file tree, manifests, and recent commits
+- `services/repoIngestion`: GitHub metadata, file tree, manifests, recent commits and the source tarball
+- `services/importGraph`: parses imports and resolves them to repository files (see [METHODOLOGY.md](METHODOLOGY.md))
 - `services/analyzer`: deterministic stack detection, entry points, reading order, and suggestions
-- `services/repoIndexer`: persistence and job orchestration
+- `services/repoIndexer`: runs an indexing job and stores its index and analysis in one transaction
 - `services/risk`: fragile module and debt-score calculations
 - `services/impact`: transitive dependency coupling and breakage risk scoring
-- `services/explanation`: Senior Engineer architecture narrative generation
-- `services/ai`: plain-English explanation of deterministic findings
-- `services/jobQueue`: background job handling abstraction
+- `services/explanation`: deterministic architecture narrative and data flow traced through real imports
+- `services/ai`: optional plain-English rephrasing of the findings; answers naming files or scores the analysis does not have are discarded
+- `services/jobQueue`: durable job queue on the `IndexJob` table (`FOR UPDATE SKIP LOCKED`, leases, stale-lease recovery)
 - `cache`: Redis adapter with local fallback
 
 ---
@@ -130,7 +134,7 @@ flowchart LR
 
 | Stage | Component | Output |
 |-------|-----------|--------|
-| 1. Ingest | `repoIngestion` | File tree, manifests, commits, PR signals |
+| 1. Ingest | `repoIngestion` + `importGraph` | File tree, manifests, commits, import graph |
 | 2. Model | `analyzer` | Stack, entry points, reading order, domains |
 | 3. Score | `risk` | Fragile modules, debt score, debt band |
 | 4. Explain | `explanation` + `ai` | Architecture narrative, domain cards, data flows |

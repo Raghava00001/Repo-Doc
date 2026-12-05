@@ -68,8 +68,9 @@ Before submitting a PR, verify:
 
 ## Code Standards
 
-- **TypeScript**: Strict mode enabled. No `any` types unless wrapped with explicit casts and documented.
-- **Styling**: Vanilla CSS in `styles.css`. Dark-mode-first. No Tailwind.
+- **TypeScript**: Strict mode enabled. No `any`: lint must stay at 0 errors and 0 warnings.
+- **Styling**: Vanilla CSS, one file per area in `apps/web/src/styles/` (imported by `index.css`). Dark-mode-first. No Tailwind.
+- **Security**: Never render repository or AI text as HTML (`dangerouslySetInnerHTML`); use the `Markdown` component.
 - **Components**: React functional components with hooks. No class components.
 - **Testing**: Vitest for unit and integration tests. Tests live alongside source files (`*.test.ts`).
 - **Architecture rule**: Deterministic analysis is the source of truth. AI is used only for explanation, never for scoring or risk calculation.
