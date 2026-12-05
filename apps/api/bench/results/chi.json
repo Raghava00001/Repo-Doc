@@ -1,0 +1,62 @@
+{
+  "name": "chi",
+  "repo": "go-chi/chi",
+  "sha": "c64ed7d6635f33a8b2feaff7dcfa55677023ac7d",
+  "language": "Go",
+  "reference": "go",
+  "mismatchNote": null,
+  "files": 111,
+  "sourceFilesParsed": 90,
+  "filesLinked": 73,
+  "toolEdges": 471,
+  "stack": {
+    "languages": [
+      "Go"
+    ],
+    "frameworks": [],
+    "packageManagers": [
+      "go modules"
+    ],
+    "databases": [],
+    "confidence": 74
+  },
+  "entryPoints": {
+    "expected": [
+      "chi.go"
+    ],
+    "source": "library: root package of module github.com/go-chi/chi/v5",
+    "detected": [
+      "chi.go"
+    ],
+    "found": [
+      "chi.go"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 2,
+    "graphMs": 3,
+    "analysisMs": 1
+  },
+  "edges": {
+    "level": "package",
+    "referenceEdges": 1,
+    "toolEdgesJudged": 1,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 1,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 1,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": [
+    "Compared at package level, over the packages `go list ./...` loads (it skips testdata/, _* and .* directories)."
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "name": "ripgrep",
+  "repo": "BurntSushi/ripgrep",
+  "sha": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+  "language": "Rust",
+  "reference": null,
+  "mismatchNote": null,
+  "files": 230,
+  "sourceFilesParsed": 105,
+  "filesLinked": 91,
+  "toolEdges": 225,
+  "stack": {
+    "languages": [
+      "Rust"
+    ],
+    "frameworks": [],
+    "packageManagers": [
+      "cargo"
+    ],
+    "databases": [],
+    "confidence": 100
+  },
+  "entryPoints": {
+    "expected": [
+      "crates/core/main.rs"
+    ],
+    "source": "Cargo.toml [[bin]] path",
+    "detected": [
+      "crates/core/main.rs",
+      "crates/cli/src/lib.rs",
+      "crates/globset/src/lib.rs",
+      "crates/grep/src/lib.rs",
+      "crates/ignore/src/lib.rs",
+      "crates/matcher/src/lib.rs",
+      "crates/pcre2/src/lib.rs",
+      "crates/printer/src/lib.rs"
+    ],
+    "found": [
+      "crates/core/main.rs"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 10,
+    "graphMs": 18,
+    "analysisMs": 3
+  },
+  "edges": null,
+  "impact": null
+}

@@ -48,6 +48,22 @@
   outline-offset: 2px;
 }
 
+.risk-table button.risk-header {
+  background: none;
+  border: 0;
+  padding: 0;
+  gap: 12px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.risk-table button.risk-header:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 .risk-table .risk-reasons {
   color: var(--color-amber);
   font-size: 0.75rem;

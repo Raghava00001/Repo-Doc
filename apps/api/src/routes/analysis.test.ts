@@ -134,7 +134,11 @@ describe("analysis routes", () => {
       .filter((edge: { relationship: string }) => edge.relationship === "imported-by")
       .map((edge: { path: string }) => edge.path)
       .sort();
-    expect(importedBy).toEqual(["src/routes/orders.ts", "src/services/pricing.test.ts"]);
+    expect(importedBy).toEqual(["src/routes/orders.ts"]);
+    const testedBy = res.body.impact.directDependents.filter((edge: { relationship: string }) => edge.relationship === "tested-by");
+    expect(testedBy.map((edge: { path: string }) => edge.path)).toEqual(["src/services/pricing.test.ts"]);
+    expect(res.body.impact.impactRadius).toBe(2);
+    expect(res.body.impact.riskBreakdown.map((factor: { label: string }) => factor.label)).toContain("Direct dependents");
     expect(res.body.impact.transitiveFiles).toEqual(["src/server.ts"]);
     expect(res.body.impact.nearbyTests).toEqual(["src/services/pricing.test.ts"]);
   });

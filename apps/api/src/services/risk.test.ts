@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NormalizedRepoModel } from "@repo-doctor/shared";
-import { buildFileSignals, detectFragileModules, scoreTechnicalDebt } from "./risk.js";
+import { buildFileSignals, detectFragileModules, riskFactors, riskForSignal, scoreTechnicalDebt } from "./risk.js";
 
 const model: NormalizedRepoModel = {
   metadata: {
@@ -73,5 +73,35 @@ describe("risk scoring with a parsed import graph", () => {
     expect(index.imports).toBe(0);
     expect(util.imports).toBe(1);
     expect(signals.some((s) => s.path.startsWith("test/"))).toBe(false);
+  });
+
+  it("breaks every fragility score into capped, evidenced factors that add up", () => {
+    const factors = riskFactors({ path: "src/a.ts", churn: 9, imports: 20, size: 30_000, hasTests: false, commitWindow: 30 });
+    expect(factors.map((f) => [f.label, f.points])).toEqual([
+      ["Recent churn", 35],
+      ["Fan-in", 60],
+      ["Size", 25],
+      ["Test coverage", 18]
+    ]);
+    expect(factors[0].evidence).toBe("changed in 9 of the last 30 commits");
+    expect(riskForSignal({ path: "src/a.ts", churn: 9, imports: 20, size: 30_000, hasTests: false })).toBe(100);
+  });
+
+  it("names the test that covers a file", () => {
+    const modules = detectFragileModules({
+      metadata: { owner: "o", name: "r", fullName: "o/r", url: "", defaultBranch: "main", description: null, stars: 0, forks: 0, lastCommitSha: null },
+      files: [
+        { path: "src/big.ts", size: 9_000, extension: "ts" },
+        { path: "src/a.ts", size: 100, extension: "ts" },
+        { path: "src/b.ts", size: 100, extension: "ts" },
+        { path: "test/integration.ts", size: 100, extension: "ts" }
+      ],
+      manifests: [],
+      recentCommits: [],
+      importGraph: { "src/a.ts": ["src/big.ts"], "src/b.ts": ["src/big.ts"], "test/integration.ts": ["src/big.ts"] }
+    });
+    const big = modules.find((m) => m.path === "src/big.ts")!;
+    expect(big.breakdown?.find((f) => f.label === "Test coverage")?.evidence).toBe("covered by test/integration.ts");
+    expect(big.risk).toBe(big.breakdown!.reduce((sum, f) => sum + f.points, 0));
   });
 });

@@ -1,0 +1,63 @@
+{
+  "name": "got",
+  "repo": "sindresorhus/got",
+  "sha": "c196ad006b5c5c21717bafb93a384e68d2f33998",
+  "language": "TypeScript",
+  "reference": "typescript",
+  "mismatchNote": null,
+  "files": 227,
+  "sourceFilesParsed": 183,
+  "filesLinked": 175,
+  "toolEdges": 541,
+  "stack": {
+    "languages": [
+      "TypeScript",
+      "JavaScript"
+    ],
+    "frameworks": [],
+    "packageManagers": [
+      "npm"
+    ],
+    "databases": [],
+    "confidence": 73
+  },
+  "entryPoints": {
+    "expected": [
+      "source/index.ts"
+    ],
+    "source": "package.json exports ./dist/source/index.js",
+    "detected": [
+      "source/index.ts"
+    ],
+    "found": [
+      "source/index.ts"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 8,
+    "graphMs": 19,
+    "analysisMs": 2
+  },
+  "edges": {
+    "level": "file",
+    "referenceEdges": 541,
+    "toolEdgesJudged": 541,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 541,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 26,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": [
+    "712 bare import specifiers the compiler could not resolve without node_modules (external packages or workspace packages); tool edges into workspace packages from those files are not judged."
+  ]
+}

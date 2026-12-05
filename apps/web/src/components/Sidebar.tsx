@@ -1,4 +1,5 @@
 import { BookOpen, Code2, Lock, Map } from "lucide-react";
+import { DEMO_ONLY } from "../lib/api";
 
 export type DashboardTab = "actions" | "architecture";
 
@@ -51,7 +52,7 @@ export function Sidebar({ activeTab, onTabChange, onRestartTour }: SidebarProps)
       <div className="sidebar-footer">
         <div className="auth-state">
           <Lock aria-hidden="true" />
-          <span>Private repo access ready</span>
+          <span>{DEMO_ONLY ? "Demo: sample data only" : "Private repo access ready"}</span>
         </div>
         <div className="restart-tour-box">
           <button className="restart-tour-btn" onClick={onRestartTour}>

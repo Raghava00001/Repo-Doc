@@ -1,0 +1,72 @@
+{
+  "name": "zod",
+  "repo": "colinhacks/zod",
+  "sha": "9758cb66f47e82328f80ca59974dad0707f9ed48",
+  "language": "TypeScript",
+  "reference": "typescript",
+  "mismatchNote": "One false positive: packages/tsc/bench/omit-extend.ts builds source text such as \"import * as z from 'zod'\" inside an ordinary string, which the regex extractor reads as an import (template literals and comment lines are handled).",
+  "files": 742,
+  "sourceFilesParsed": 525,
+  "filesLinked": 474,
+  "toolEdges": 969,
+  "stack": {
+    "languages": [
+      "TypeScript",
+      "JavaScript"
+    ],
+    "frameworks": [
+      "React",
+      "Next.js"
+    ],
+    "packageManagers": [
+      "npm",
+      "pnpm"
+    ],
+    "databases": [],
+    "confidence": 100
+  },
+  "entryPoints": {
+    "expected": [
+      "packages/zod/src/index.ts"
+    ],
+    "source": "packages/zod/package.json exports \".\" (@zod/source condition)",
+    "detected": [
+      "packages/mini/src/index.ts",
+      "packages/resolution/src/index.ts",
+      "packages/zod/src/index.ts",
+      "packages/bench/typia-case/src/index.ts"
+    ],
+    "found": [
+      "packages/zod/src/index.ts"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 65,
+    "graphMs": 37,
+    "analysisMs": 7
+  },
+  "edges": {
+    "level": "file",
+    "referenceEdges": 866,
+    "toolEdgesJudged": 867,
+    "toolEdgesUnjudged": 99,
+    "truePositives": 866,
+    "precision": 0.9988465974625144,
+    "recall": 1,
+    "f1": 0.9994229659549912,
+    "falsePositives": [
+      "packages/tsc/bench/omit-extend.ts -> packages/zod/src/index.ts"
+    ],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 151,
+    "precision": 0.9950121160412726,
+    "recall": 1,
+    "exactMatch": 0.36423841059602646
+  },
+  "notes": [
+    "555 bare import specifiers the compiler could not resolve without node_modules (external packages or workspace packages); tool edges into workspace packages from those files are not judged."
+  ]
+}

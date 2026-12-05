@@ -4,7 +4,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/*.tsbuildinfo", "**/.vite/**"] },
+  { ignores: ["**/dist/**", "**/node_modules/**", "**/*.tsbuildinfo", "**/.vite/**", "apps/api/bench/.cache/**", "apps/api/bench/results/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

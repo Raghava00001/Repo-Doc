@@ -1,4 +1,4 @@
-import type { DebtBand, FragileModule, NormalizedRepoModel } from "@repo-doctor/shared";
+import type { DebtBand, FragileModule, NormalizedRepoModel, ScoreFactor } from "@repo-doctor/shared";
 
 export interface FileSignal {
   path: string;
@@ -7,13 +7,18 @@ export interface FileSignal {
   imports: number;
   size: number;
   hasTests: boolean;
+  /** The test file that covers this one, when one was found. */
+  coveredBy?: string;
+  /** How many recent commits churn was counted over. */
+  commitWindow?: number;
 }
 
 export function detectFragileModules(model: NormalizedRepoModel): FragileModule[] {
   const files = buildFileSignals(model);
   return files
     .map((file) => {
-      const risk = riskForSignal(file);
+      const breakdown = riskFactors(file);
+      const risk = totalOf(breakdown);
       const reasons = [
         file.churn > 5 ? "high recent churn" : null,
         file.imports > 8 ? "many dependency edges" : null,
@@ -25,6 +30,7 @@ export function detectFragileModules(model: NormalizedRepoModel): FragileModule[
         path: file.path,
         risk,
         reasons,
+        breakdown,
         recommendedAction: risk > 70 ? "Split responsibilities and add characterization tests." : "Add ownership notes and targeted tests."
       };
     })
@@ -40,12 +46,66 @@ export function scoreTechnicalDebt(modules: FragileModule[]) {
 }
 
 /**
- * Risk is driven by churn and fan-in; size and missing tests add to it.
- * File size is in bytes: every 200 B adds a point, capped at 25 so big generated files
- * do not dominate the ranking.
+ * Fragility of one file, as the sum of four capped terms (then capped at 100):
+ *
+ * | term          | points                                     | cap |
+ * |---------------|--------------------------------------------|-----|
+ * | recent churn  | 7 per recent commit that touched the file  | 35  |
+ * | fan-in        | 4 per non-test file that imports it        | 60  |
+ * | size          | 1 per 200 bytes                            | 25  |
+ * | no tests      | 18 when no test imports or names the file  | 18  |
+ *
+ * The weights are a documented starting point, not a validated model: they rank files
+ * that change often, are widely depended on, are large and are untested above the rest.
+ * See docs/METHODOLOGY.md.
  */
+export const RISK_WEIGHTS = {
+  churnPerCommit: 7,
+  churnCap: 35,
+  fanInPerDependent: 4,
+  fanInCap: 60,
+  bytesPerPoint: 200,
+  sizeCap: 25,
+  untested: 18
+} as const;
+
+export function riskFactors(file: FileSignal): ScoreFactor[] {
+  const w = RISK_WEIGHTS;
+  const window = file.commitWindow ? ` of the last ${file.commitWindow} commits` : "";
+  return [
+    {
+      label: "Recent churn",
+      evidence: file.churn === 0 ? `not changed in${window || " recent commits"}` : `changed in ${file.churn}${window || " recent commits"}`,
+      points: Math.min(w.churnCap, file.churn * w.churnPerCommit),
+      maxPoints: w.churnCap
+    },
+    {
+      label: "Fan-in",
+      evidence: `${file.imports} non-test file${file.imports === 1 ? "" : "s"} depend${file.imports === 1 ? "s" : ""} on it`,
+      points: Math.min(w.fanInCap, file.imports * w.fanInPerDependent),
+      maxPoints: w.fanInCap
+    },
+    {
+      label: "Size",
+      evidence: `${(file.size / 1024).toFixed(1)} KB`,
+      points: Math.min(w.sizeCap, Math.floor(file.size / w.bytesPerPoint)),
+      maxPoints: w.sizeCap
+    },
+    {
+      label: "Test coverage",
+      evidence: file.hasTests ? `covered by ${file.coveredBy ?? "a matching test file"}` : "no test imports or is named after this file",
+      points: file.hasTests ? 0 : w.untested,
+      maxPoints: w.untested
+    }
+  ];
+}
+
+export function totalOf(factors: ScoreFactor[]): number {
+  return Math.min(100, factors.reduce((sum, factor) => sum + factor.points, 0));
+}
+
 export function riskForSignal(file: FileSignal): number {
-  return Math.min(100, file.churn * 7 + Math.min(file.imports, 15) * 4 + Math.min(25, Math.floor(file.size / 200)) + (file.hasTests ? 0 : 18));
+  return totalOf(riskFactors(file));
 }
 
 export function buildFileSignals(model: NormalizedRepoModel): FileSignal[] {
@@ -56,28 +116,33 @@ export function buildFileSignals(model: NormalizedRepoModel): FileSignal[] {
     }
   }
 
-  const testedNames = new Set<string>();
+  const testedNames = new Map<string, string>();
   for (const file of model.files) {
-    if (isTestPath(file.path)) testedNames.add(testSubjectName(file.path));
+    if (isTestPath(file.path) && !testedNames.has(testSubjectName(file.path))) testedNames.set(testSubjectName(file.path), file.path);
   }
 
   // With a parsed graph, any file a test imports counts as covered, whatever the test is named.
-  const testedPaths = new Set<string>();
+  const testedPaths = new Map<string, string>();
   for (const [from, targets] of Object.entries(model.importGraph ?? {})) {
-    if (isTestPath(from)) for (const target of targets) testedPaths.add(target);
+    if (isTestPath(from)) for (const target of targets) if (!testedPaths.has(target)) testedPaths.set(target, from);
   }
 
   const fanIn = model.importGraph ? countFanIn(model.importGraph) : heuristicFanIn(model);
 
   return model.files
     .filter((file) => isSourceFile(file.path) && !isTestPath(file.path))
-    .map((file) => ({
-      path: file.path,
-      churn: changedFiles.get(file.path) ?? 0,
-      imports: fanIn.get(file.path) ?? 0,
-      size: file.size,
-      hasTests: testedPaths.has(file.path) || testedNames.has(baseNameOf(file.path))
-    }));
+    .map((file) => {
+      const coveredBy = testedPaths.get(file.path) ?? testedNames.get(baseNameOf(file.path));
+      return {
+        path: file.path,
+        churn: changedFiles.get(file.path) ?? 0,
+        imports: fanIn.get(file.path) ?? 0,
+        size: file.size,
+        hasTests: coveredBy !== undefined,
+        coveredBy,
+        commitWindow: model.recentCommits.length
+      };
+    });
 }
 
 function countFanIn(graph: Record<string, string[]>) {
@@ -121,7 +186,7 @@ function baseNameOf(path: string): string {
   return (path.split("/").pop() ?? path).replace(/\.[^.]+$/, "").toLowerCase();
 }
 
-function isTestPath(path: string): boolean {
+export function isTestPath(path: string): boolean {
   return /(\.(test|spec)\.|_test\.(go|py)$|(^|\/)test_[^/]+\.py$|Tests?\.(java|kt|cs)$|__tests__|(^|\/)tests?\/)/i.test(path);
 }
 

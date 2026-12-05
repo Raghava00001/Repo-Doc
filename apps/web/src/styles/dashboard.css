@@ -333,7 +333,7 @@
   word-break: break-all;
 }
 
-.risk-table span {
+.risk-table .risk-header > span {
   font-size: 0.85rem;
   font-weight: 700;
   color: var(--color-red);

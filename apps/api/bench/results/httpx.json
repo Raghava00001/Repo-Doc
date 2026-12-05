@@ -1,0 +1,63 @@
+{
+  "name": "httpx",
+  "repo": "encode/httpx",
+  "sha": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+  "language": "Python",
+  "reference": "python",
+  "mismatchNote": null,
+  "files": 125,
+  "sourceFilesParsed": 60,
+  "filesLinked": 57,
+  "toolEdges": 122,
+  "stack": {
+    "languages": [
+      "Python"
+    ],
+    "frameworks": [
+      "FastAPI"
+    ],
+    "packageManagers": [
+      "pip/poetry"
+    ],
+    "databases": [],
+    "confidence": 78
+  },
+  "entryPoints": {
+    "expected": [
+      "httpx/__init__.py"
+    ],
+    "source": "console script httpx = httpx:main",
+    "detected": [
+      "httpx/__init__.py",
+      "httpx/_main.py"
+    ],
+    "found": [
+      "httpx/__init__.py"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 14,
+    "graphMs": 6,
+    "analysisMs": 1
+  },
+  "edges": {
+    "level": "file",
+    "referenceEdges": 122,
+    "toolEdgesJudged": 122,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 122,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 23,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": []
+}

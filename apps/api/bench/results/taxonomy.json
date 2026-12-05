@@ -1,0 +1,70 @@
+{
+  "name": "taxonomy",
+  "repo": "shadcn-ui/taxonomy",
+  "sha": "298a8857c7128a0d121e7f699dfd729f23b3966d",
+  "language": "TypeScript",
+  "reference": "typescript",
+  "mismatchNote": null,
+  "files": 188,
+  "sourceFilesParsed": 131,
+  "filesLinked": 122,
+  "toolEdges": 276,
+  "stack": {
+    "languages": [
+      "TypeScript",
+      "JavaScript"
+    ],
+    "frameworks": [
+      "React",
+      "Next.js",
+      "Tailwind CSS"
+    ],
+    "packageManagers": [
+      "npm",
+      "pnpm"
+    ],
+    "databases": [
+      "Prisma ORM"
+    ],
+    "confidence": 100
+  },
+  "entryPoints": {
+    "expected": [
+      "app/layout.tsx"
+    ],
+    "source": "Next.js App Router root layout",
+    "detected": [
+      "app/layout.tsx"
+    ],
+    "found": [
+      "app/layout.tsx"
+    ],
+    "missed": []
+  },
+  "timing": {
+    "extractMs": 9,
+    "graphMs": 7,
+    "analysisMs": 4
+  },
+  "edges": {
+    "level": "file",
+    "referenceEdges": 270,
+    "toolEdgesJudged": 270,
+    "toolEdgesUnjudged": 0,
+    "truePositives": 270,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "falsePositives": [],
+    "falseNegatives": []
+  },
+  "impact": {
+    "targets": 64,
+    "precision": 1,
+    "recall": 1,
+    "exactMatch": 1
+  },
+  "notes": [
+    "247 bare import specifiers the compiler could not resolve without node_modules (external packages or workspace packages); tool edges into workspace packages from those files are not judged."
+  ]
+}

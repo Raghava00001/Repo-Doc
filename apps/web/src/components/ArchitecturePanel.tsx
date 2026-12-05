@@ -50,6 +50,12 @@ export function ArchitecturePanel({ architecture, onFileClick }: ArchitecturePan
                     {step.file.split("/").pop()}
                   </button>
                   <p>{step.description}</p>
+                  {step.evidence && (
+                    <p className={`flow-step-evidence${step.verified ? " verified" : ""}`}>
+                      {step.verified ? "Verified: " : "Unverified: "}
+                      {step.evidence}
+                    </p>
+                  )}
                 </div>
                 {index < architecture.dataFlow.length - 1 && (
                   <ArrowRight className="flow-arrow" aria-hidden="true" />

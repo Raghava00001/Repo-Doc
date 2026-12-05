@@ -69,7 +69,8 @@ describe("impact analysis", () => {
 
     expect(report.targetFile).toBe("src/services/orderService.ts");
     expect(report.breakageRisk).toBeGreaterThan(0);
-    expect(report.impactRadius).toBeGreaterThan(0);
+    // Nothing imports orderService.ts: co-changed and same-folder files are listed but not counted.
+    expect(report.impactRadius).toBe(0);
     expect(report.explanation).toContain("orderService");
     // Should find the test file nearby
     expect(report.nearbyTests.length).toBeGreaterThan(0);
@@ -93,5 +94,44 @@ describe("impact analysis", () => {
 
     // db.ts is small, has no detected dependents by name matching
     expect(report.breakageRisk).toBeLessThan(70);
+  });
+
+  it("explains breakage risk as a sum of its factors, without counting dependents twice", () => {
+    const analysis = analyzeRepository(model);
+    const graph = buildDependencyGraph(model);
+    const report = analyzeImpact("src/services/orderService.ts", model, analysis, graph);
+
+    const labels = report.riskBreakdown!.map((factor) => factor.label);
+    expect(labels).toEqual(["Recent churn", "Size", "Test coverage", "Direct dependents", "Transitive dependents"]);
+    expect(report.breakageRisk).toBe(Math.min(100, report.riskBreakdown!.reduce((sum, factor) => sum + factor.points, 0)));
+    for (const factor of report.riskBreakdown!) expect(factor.points).toBeLessThanOrEqual(factor.maxPoints);
+  });
+
+  it("does not let tests inflate the radius or carry impact transitively", () => {
+    const graphModel: NormalizedRepoModel = {
+      ...model,
+      recentCommits: [],
+      files: ["src/core.ts", "src/api.ts", "src/server.ts", "src/core.test.ts", "src/helpers.test.ts"].map((path) => ({ path, size: 500, extension: "ts" })),
+      importGraph: {
+        "src/api.ts": ["src/core.ts"],
+        "src/server.ts": ["src/api.ts"],
+        "src/core.test.ts": ["src/core.ts"],
+        "src/helpers.test.ts": ["src/core.test.ts"]
+      }
+    };
+    const graph = buildDependencyGraph(graphModel);
+    const report = analyzeImpact("src/core.ts", graphModel, analyzeRepository(graphModel), graph);
+
+    expect(report.impactRadius).toBe(2); // api.ts directly, server.ts transitively
+    expect(report.transitiveFiles).toEqual(["src/server.ts"]);
+    expect(report.directDependents.find((edge) => edge.path === "src/core.test.ts")?.relationship).toBe("tested-by");
+    expect(report.nearbyTests).toEqual(["src/core.test.ts"]);
+    expect(report.graphSource).toBe("imports");
+  });
+
+  it("warns when relationships are only guessed from file names", () => {
+    const report = analyzeImpact("src/db.ts", model, analyzeRepository(model), buildDependencyGraph(model));
+    expect(report.graphSource).toBe("heuristic");
+    expect(report.explanation).toMatch(/guessed from file names/);
   });
 });
