@@ -17,7 +17,7 @@ const model: NormalizedRepoModel = {
   files: [
     { path: "README.md", size: 1200, extension: "md" },
     { path: "package.json", size: 900, extension: "json" },
-    { path: "src/server.ts", size: 2400, extension: "ts" },
+    { path: "src/server.ts", size: 6000, extension: "ts" },
     { path: "src/services/payments.ts", size: 900, extension: "ts" },
     { path: "src/services/payments.test.ts", size: 400, extension: "ts" }
   ],

@@ -22,8 +22,7 @@ export function detectFragileModules(model: NormalizedRepoModel): FragileModule[
       const reasons = [
         file.churn > 5 ? "high recent churn" : null,
         file.imports > 8 ? "many dependency edges" : null,
-        file.size > 20_000 ? "large file size" : null,
-        !file.hasTests ? "no nearby tests detected" : null
+        file.size > 20_000 ? "large file size" : null
       ].filter(Boolean) as string[];
 
       return {
@@ -46,18 +45,17 @@ export function scoreTechnicalDebt(modules: FragileModule[]) {
 }
 
 /**
- * Fragility of one file, as the sum of four capped terms (then capped at 100):
+ * Fragility of one file, as the sum of three capped terms (then capped at 100):
  *
  * | term          | points                                     | cap |
  * |---------------|--------------------------------------------|-----|
  * | recent churn  | 7 per recent commit that touched the file  | 35  |
  * | fan-in        | 4 per non-test file that imports it        | 60  |
  * | size          | 1 per 200 bytes                            | 25  |
- * | no tests      | 18 when no test imports or names the file  | 18  |
  *
- * The weights are a documented starting point, not a validated model: they rank files
- * that change often, are widely depended on, are large and are untested above the rest.
- * See docs/METHODOLOGY.md.
+ * A fourth term, 18 points for a file no test covers, was dropped: checked against a year
+ * of bug fixes in the benchmark repositories it ranked files the wrong way in every one
+ * (docs/RISK_VALIDATION.md). Test coverage is still detected and shown, but not scored.
  */
 export const RISK_WEIGHTS = {
   churnPerCommit: 7,
@@ -65,8 +63,7 @@ export const RISK_WEIGHTS = {
   fanInPerDependent: 4,
   fanInCap: 60,
   bytesPerPoint: 200,
-  sizeCap: 25,
-  untested: 18
+  sizeCap: 25
 } as const;
 
 export function riskFactors(file: FileSignal): ScoreFactor[] {
@@ -90,12 +87,6 @@ export function riskFactors(file: FileSignal): ScoreFactor[] {
       evidence: `${(file.size / 1024).toFixed(1)} KB`,
       points: Math.min(w.sizeCap, Math.floor(file.size / w.bytesPerPoint)),
       maxPoints: w.sizeCap
-    },
-    {
-      label: "Test coverage",
-      evidence: file.hasTests ? `covered by ${file.coveredBy ?? "a matching test file"}` : "no test imports or is named after this file",
-      points: file.hasTests ? 0 : w.untested,
-      maxPoints: w.untested
     }
   ];
 }
