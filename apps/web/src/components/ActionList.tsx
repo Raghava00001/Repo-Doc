@@ -3,13 +3,14 @@ import type { ActionSuggestion } from "@repo-doctor/shared";
 
 interface ActionListProps {
   items: ActionSuggestion[];
+  onFileClick: (path: string) => void;
 }
 
-export function ActionList({ items }: ActionListProps) {
+export function ActionList({ items, onFileClick }: ActionListProps) {
   return (
     <div className="action-list">
       {items.map((item) => (
-        <article className="action-item" key={item.title}>
+        <button type="button" className="action-item clickable" key={item.target} onClick={() => onFileClick(item.target)} title="Open impact analysis">
           <CheckCircle2 aria-hidden="true" />
           <div>
             <div className="action-heading">
@@ -20,7 +21,7 @@ export function ActionList({ items }: ActionListProps) {
             <p>{item.reason}</p>
           </div>
           <ArrowRight aria-hidden="true" />
-        </article>
+        </button>
       ))}
     </div>
   );

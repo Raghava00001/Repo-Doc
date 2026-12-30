@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { AlertTriangle, ArrowRight, FileCode2, GitBranch, TestTube, X, Zap } from "lucide-react";
 import type { ImpactReport } from "@repo-doctor/shared";
 import { Markdown } from "./Markdown";
@@ -17,6 +18,14 @@ const RELATIONSHIP_LABELS: Record<string, { label: string; color: string }> = {
 };
 
 export function ImpactPanel({ impact, onClose }: ImpactPanelProps) {
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
+
   const fileName = impact.targetFile.split("/").pop() ?? impact.targetFile;
   const riskTone = impact.breakageRisk >= 70 ? "danger" : impact.breakageRisk >= 40 ? "warn" : "ok";
 

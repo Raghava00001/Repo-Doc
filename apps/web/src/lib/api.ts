@@ -23,6 +23,20 @@ export interface IndexJob {
   error?: string | null;
 }
 
+/** A repository the user has indexed, with its newest job and analysis (each list holds at most one). */
+export interface RepositorySummary {
+  id: string;
+  name: string;
+  url: string;
+  jobs: IndexJob[];
+  analyses: { id: string }[];
+}
+
+/** True while a worker still has the job ahead of it or in hand. */
+export function isJobActive(job: Pick<IndexJob, "status"> | null | undefined): boolean {
+  return Boolean(job) && job!.status !== "ready" && job!.status !== "failed";
+}
+
 /** The session is missing, expired or invalid: the caller should sign out. */
 export class UnauthorizedError extends Error {}
 
@@ -100,6 +114,10 @@ export function removeGithubToken() {
 
 export function startRepositoryIndex(url: string) {
   return request<{ repository: { id: string }; job: IndexJob }>("/repositories", { body: { url } });
+}
+
+export function listRepositories() {
+  return request<{ repositories: RepositorySummary[] }>("/repositories");
 }
 
 export function getLatestAnalysis(repositoryId: string) {

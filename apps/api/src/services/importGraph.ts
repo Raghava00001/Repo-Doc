@@ -54,8 +54,9 @@ function extractJs(source: string): string[] {
 function extractPython(source: string): string[] {
   const specs = new Set<string>();
   // Code quoted in docstrings or triple-quoted strings is not an import.
-  const text = source.replace(/("""|''')[\s\S]*?\1/g, "");
-  for (const match of text.matchAll(/^[ \t]*from\s+(\.*[\w.]*)\s+import\s+([^\n#]+)/gm)) {
+  const text = source.replace(/("""|''')[\s\S]*?\1/g, "").replace(/#.*$/gm, "");
+  // The names may be parenthesised, or continued with a backslash, over several lines.
+  for (const match of text.matchAll(/^[ \t]*from\s+(\.*[\w.]*)\s+import\s+(\([^)]*\)|(?:\\\r?\n|[^\n])+)/gm)) {
     const base = match[1];
     const names = match[2].replace(/[()\\]/g, "").split(",").map((n) => n.trim().split(/\s+/)[0]).filter(Boolean);
     specs.add(base);
@@ -139,9 +140,13 @@ function extractJvm(text: string): string[] {
 
 function stripComments(content: string, ext: string): string {
   if (ext === "py") return content.replace(/^\s*#.*$/gm, "");
-  // Block and line comments. Line-comment removal requires whitespace or line start before
-  // the slashes so URLs inside strings ("https://...") survive.
-  return content.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[\s;])\/\/.*$/gm, "$1");
+  // Strings are matched first and kept, so a glob such as "src/*" does not open a comment and
+  // swallow the code after it. Only JavaScript quotes strings with ' and `: in Rust ' also marks
+  // a lifetime. Line comments need whitespace or a line start before the slashes.
+  const comments = JS_EXTENSIONS.includes(ext)
+    ? /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)|\/\*[\s\S]*?\*\/|(^|[\s;])\/\/.*$/gm
+    : /("(?:\\.|[^"\\\n])*")|\/\*[\s\S]*?\*\/|(^|[\s;])\/\/.*$/gm;
+  return content.replace(comments, (_match, text?: string, before?: string) => text ?? before ?? "");
 }
 
 // --- Resolution ---

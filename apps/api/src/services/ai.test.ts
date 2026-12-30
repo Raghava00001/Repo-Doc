@@ -95,3 +95,11 @@ describe("AI grounding", () => {
     expect((await generateAiReport(model, analysis)).source).toBe("deterministic");
   });
 });
+
+describe("template report", () => {
+  it("does not invent a priority fix when nothing is fragile", () => {
+    const { explanation } = fallbackReport(model, { ...analysis, fixFirst: [] });
+    expect(explanation).toContain("No module scored high enough");
+    expect(explanation).not.toContain("priority fix");
+  });
+});

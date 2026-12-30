@@ -1,5 +1,5 @@
 import type { ActionSuggestion, ArchitectureExplanation, NormalizedRepoModel, ReadingStep, StackDetection } from "@repo-doctor/shared";
-import { detectFragileModules, scoreTechnicalDebt } from "./risk.js";
+import { detectFragileModules, isTestPath, scoreTechnicalDebt } from "./risk.js";
 import { buildArchitectureExplanation } from "./explanation.js";
 
 export interface DeterministicAnalysis {
@@ -201,7 +201,7 @@ function conventionalEntryPoints(model: NormalizedRepoModel) {
     /Application\.java$/
   ];
   return model.files
-    .filter((file) => !NOT_AN_ENTRY_DIR.test(file.path) && !isTestFileName(file.path))
+    .filter((file) => !NOT_AN_ENTRY_DIR.test(file.path) && !isTestPath(file.path))
     .filter((file) => candidates.some((candidate) => candidate.test(file.path)))
     .map((file) => file.path)
     // Shallow paths first: the top-level entry beats a nested one.
@@ -210,34 +210,42 @@ function conventionalEntryPoints(model: NormalizedRepoModel) {
 }
 
 function buildReadingOrder(model: NormalizedRepoModel, entryPoints: string[]): ReadingStep[] {
+  const readmes = shallowFirst(model.files.map((file) => file.path).filter((path) => README.test(path)));
+  const manifests = shallowFirst(model.manifests.map((manifest) => manifest.path));
+  // One README and one manifest, then code. A monorepo has one of each per package, and
+  // listing them all would leave no room for the entry points.
   const preferred = [
-    ...model.files.filter((file) => /(^|\/)README(\.md)?$/i.test(file.path)).map((file) => file.path),
-    ...model.manifests.map((manifest) => manifest.path),
-    ...entryPoints,
-    ...model.files.filter((file) => /src\/(routes|controllers|services|lib|api)\//i.test(file.path)).map((file) => file.path)
+    ...readmes.slice(0, 1),
+    ...manifests.slice(0, 1),
+    ...entryPoints.slice(0, 4),
+    ...model.files.map((file) => file.path).filter((path) => /(^|\/)src\/(routes|controllers|services|lib|api)\//i.test(path) && !isTestPath(path)),
+    ...entryPoints.slice(4),
+    ...manifests.slice(1)
   ];
 
   return [...new Set(preferred)].slice(0, 8).map((path, index) => ({
     order: index + 1,
     title: index === 0 ? "Orientation" : "Follow the execution path",
     path,
-    why: reasonForReading(path)
+    why: reasonForReading(path, entryPoints)
   }));
 }
 
-function reasonForReading(path: string) {
-  if (/README/i.test(path)) return "This is usually the fastest way to learn the project's intent and setup path.";
-  if (/package\.json|pom\.xml|requirements\.txt|go\.mod/.test(path)) return "Dependency manifests reveal the stack, scripts, runtime assumptions, and integration surface.";
-  if (/main|index|server|app/i.test(path)) return "Entry points show how the project boots and where requests or commands enter.";
+const README = /(^|\/)README(\.(md|mdx|markdown|rst|adoc|txt))?$/i;
+
+/** Root-level files before nested ones; otherwise the original order. */
+function shallowFirst(paths: string[]) {
+  return [...paths].sort((a, b) => a.split("/").length - b.split("/").length);
+}
+
+function reasonForReading(path: string, entryPoints: string[]) {
+  if (README.test(path)) return "This is usually the fastest way to learn the project's intent and setup path.";
+  if (/(^|\/)(package\.json|pom\.xml|requirements\.txt|pyproject\.toml|Cargo\.toml|go\.mod)$/.test(path)) return "Dependency manifests reveal the stack, scripts, runtime assumptions, and integration surface.";
+  if (entryPoints.includes(path)) return "Entry points show how the project boots and where requests or commands enter.";
   return "This file is likely to explain the next service or routing boundary.";
 }
 
 function summarizeDeterministically(model: NormalizedRepoModel, stack: StackDetection) {
   const stackText = [...stack.languages, ...stack.frameworks].join(", ") || "an unknown stack";
   return `${model.metadata.fullName} is a ${stackText} repository with ${model.files.length} indexed files, ${model.manifests.length} dependency manifests, and ${model.recentCommits.length} recent commits analyzed.`;
-}
-
-
-function isTestFileName(path: string) {
-  return /(\.(test|spec)\.|_test\.(go|py)$|(^|\/)test_[^/]+\.py$)/.test(path);
 }

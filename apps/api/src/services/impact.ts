@@ -1,6 +1,6 @@
 import type { ImpactEdge, ImpactReport, NormalizedRepoModel, ScoreFactor } from "@repo-doctor/shared";
 import type { DeterministicAnalysis } from "./analyzer.js";
-import { buildFileSignals, isTestPath, riskFactors, testSubjectName, totalOf, type FileSignal } from "./risk.js";
+import { buildFileSignals, isSourceFile, isTestPath, riskFactors, testSubjectName, totalOf, type FileSignal } from "./risk.js";
 
 /**
  * Dependency graph for impact analysis.
@@ -50,7 +50,7 @@ export function buildDependencyGraph(model: NormalizedRepoModel): DependencyGrap
     // Bucket paths by every lowercase path token so each lookup is not a full scan.
     const byToken = new Map<string, string[]>();
     for (const path of sourcePaths) {
-      if (isTestFile(path)) continue;
+      if (isTestPath(path)) continue;
       for (const token of new Set(path.toLowerCase().split(/[/._-]+/))) {
         if (!byToken.has(token)) byToken.set(token, []);
         byToken.get(token)!.push(path);
@@ -156,7 +156,7 @@ export function analyzeImpact(
 
   // Nearby tests
   const testFiles = model.files
-    .filter((f) => isTestFile(f.path))
+    .filter((f) => isTestPath(f.path))
     .map((f) => f.path);
   const targetBase = baseName(targetFile);
   const nearbyTests = testFiles
@@ -267,14 +267,6 @@ function buildImpactExplanation(
 function baseName(path: string): string {
   const name = path.split("/").pop()?.replace(/\.[^.]+$/, "").toLowerCase();
   return name ?? "";
-}
-
-function isSourceFile(path: string): boolean {
-  return /\.(ts|tsx|js|jsx|mjs|cjs|py|java|kt|go|rs|rb|php|cs)$/.test(path) && !/(^|\/)(node_modules|dist|build|coverage|vendor|target)\//.test(path);
-}
-
-function isTestFile(path: string): boolean {
-  return /(\.(test|spec)\.|_test\.(go|py)$|(^|\/)test_[^/]+\.py$|__tests__|(^|\/)tests?\/)/i.test(path);
 }
 
 function pairKey(a: string, b: string): string {

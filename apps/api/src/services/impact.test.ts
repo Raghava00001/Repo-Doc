@@ -135,3 +135,17 @@ describe("impact analysis", () => {
     expect(report.explanation).toMatch(/guessed from file names/);
   });
 });
+
+describe("JVM tests", () => {
+  it("lists FooTest.java as a nearby test of Foo.java, but does not take Contest.java for a test", () => {
+    const jvm: NormalizedRepoModel = {
+      ...model,
+      files: ["src/Foo.java", "src/FooTest.java", "src/Contest.java"].map((path) => ({ path, size: 100, extension: "java" })),
+      recentCommits: [],
+      importGraph: { "src/Foo.java": [], "src/FooTest.java": ["src/Foo.java"], "src/Contest.java": ["src/Foo.java"] }
+    };
+    const impact = analyzeImpact("src/Foo.java", jvm, { fragileModules: [] }, buildDependencyGraph(jvm));
+    expect(impact.nearbyTests).toEqual(["src/FooTest.java"]);
+    expect(impact.impactRadius).toBe(1);
+  });
+});

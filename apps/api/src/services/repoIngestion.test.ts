@@ -16,7 +16,10 @@ describe("repoIngestion helpers", () => {
     });
 
     it("throws on invalid URLs", () => {
-      expect(() => parseGitHubUrl("https://gitlab.com/acme/payments")).toThrow();
+      // An HttpError with a status: anything else reaches the user as a 500.
+      for (const url of ["https://gitlab.com/acme/payments", "https://github.com/acme", "nonsense", "https://github.com/a b/c"]) {
+        expect(() => parseGitHubUrl(url)).toThrow(expect.objectContaining({ status: 400 }));
+      }
     });
   });
 
@@ -97,5 +100,31 @@ describe("resolver configs", () => {
     expect(isResolverConfig("packages/tsconfig/package.json")).toBe(false);
     expect(isResolverConfig("src/data/fixtures.json")).toBe(false);
     expect(isResolverConfig("node_modules/x/tsconfig.json")).toBe(false);
+  });
+});
+
+describe("dependency lists with brackets, extras and pins", () => {
+  const deps = (path: string, content: string) => parseManifest(path, content)?.dependencies;
+
+  it("reads Cargo dependencies after a feature list, and dependency tables", () => {
+    const toml = [
+      "[package]", 'name = "x"', "[dependencies]", 'serde = { version = "1", features = ["derive"] }', "tokio = { features = [", '  "full",', "] }",
+      "axum.workspace = true", "# old = 1", 'actix-web = "4"', "", "[dependencies.sqlx]", 'version = "0.7"', "", "[dev-dependencies]", 'criterion = "0.5"'
+    ].join("\n");
+    expect(deps("Cargo.toml", toml)).toEqual(["serde", "tokio", "axum", "actix-web", "sqlx"]);
+  });
+
+  it("reads pyproject dependencies that use extras and comments", () => {
+    const toml = '[project]\ndependencies = [\n  "uvicorn[standard]>=0.1",  # don\'t pin [yet]\n  "FastAPI",\n]\n';
+    expect(deps("pyproject.toml", toml)).toEqual(["uvicorn", "fastapi"]);
+  });
+
+  it("normalises requirements.txt names and skips options", () => {
+    expect(deps("requirements.txt", "Django==4.2\r\nuvicorn[standard]==0.2\nflask!=1.0\n-r base.txt\n# note\n\nredis ; python_version > '3'\n")).toEqual(["django", "uvicorn", "flask", "redis"]);
+  });
+
+  it("reads single-line go.mod requires and drops major-version suffixes", () => {
+    const mod = "module github.com/a/b\n\ngo 1.22\n\nrequire github.com/gin-gonic/gin v1.9.0\n\nrequire (\n\tgithub.com/gofiber/fiber/v2 v2.5.0\n)\n";
+    expect(deps("go.mod", mod)).toEqual(["github.com/gin-gonic/gin", "github.com/gofiber/fiber"]);
   });
 });

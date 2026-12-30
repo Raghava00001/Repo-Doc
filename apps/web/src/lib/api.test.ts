@@ -46,7 +46,7 @@ describe("api client", () => {
 
 describe("demo score breakdowns", () => {
   it("follow the API's weights and add up to the score shown", async () => {
-    const { DEMO_REPOS, buildDemoImpact, demoRiskBreakdown } = await import("./demos");
+    const { DEMO_REPOS, buildDemoImpact } = await import("./demos");
     const perUnit: Record<string, number> = { "Recent churn": 7, "Fan-in": 4, "Direct dependents": 8, "Transitive dependents": 2 };
     const check = (factors: { label: string; points: number; maxPoints: number }[], total: number) => {
       expect(factors.reduce((sum, f) => sum + f.points, 0)).toBe(total);
@@ -56,11 +56,40 @@ describe("demo score breakdowns", () => {
         if (perUnit[f.label]) expect(f.points % perUnit[f.label]).toBe(0);
       }
     };
-    for (const risk of [20, 42, 58, 76, 84, 100]) check(demoRiskBreakdown(risk), risk);
     for (const demo of DEMO_REPOS) {
       for (const module of demo.analysis.fragileModules) check(module.breakdown!, module.risk);
-      const impact = buildDemoImpact(demo.files[0]?.path ?? "a.ts", demo.analysis.id);
-      check(impact.riskBreakdown!, impact.breakageRisk);
+      for (const file of demo.files) {
+        const impact = buildDemoImpact(file.path, demo.analysis.id);
+        check(impact.riskBreakdown!, impact.breakageRisk);
+      }
+    }
+  });
+
+  it("describe each sample consistently: scores, counts, paths and dependents", async () => {
+    const { DEMO_REPOS, buildDemoImpact } = await import("./demos");
+    for (const { analysis, files, importGraph } of DEMO_REPOS) {
+      const paths = new Set(files.map((file) => file.path));
+      const { architecture, fragileModules } = analysis;
+      expect(analysis.debtScore).toBe(Math.round(fragileModules.reduce((sum, module) => sum + module.risk, 0) / fragileModules.length));
+      expect(architecture.summary).toContain(`${files.length} indexed files`);
+      expect(architecture.summary).toContain(`${architecture.domains.length} domain areas`);
+      expect(architecture.riskNarrative).toContain(`(${fragileModules[0].risk}/100)`);
+
+      const mentioned = [
+        ...analysis.entryPoints, ...analysis.readingOrder.map((step) => step.path), ...fragileModules.map((module) => module.path),
+        ...[...analysis.readFirst, ...analysis.fixFirst].map((item) => item.target), ...architecture.domains.flatMap((domain) => domain.files),
+        ...architecture.dataFlow.map((step) => step.file), ...architecture.startHere, ...architecture.avoidFirst,
+        ...Object.keys(importGraph), ...Object.values(importGraph).flat()
+      ];
+      expect(mentioned.filter((path) => !paths.has(path))).toEqual([]);
+
+      // Nothing imports a README, and every "imported by" is an edge of the sample's graph.
+      expect(buildDemoImpact("README.md", analysis.id)).toMatchObject({ directDependents: [], nearbyTests: [], impactRadius: 0, breakageRisk: 0 });
+      for (const file of files) {
+        for (const edge of buildDemoImpact(file.path, analysis.id).directDependents) {
+          if (edge.relationship === "imported-by") expect(importGraph[edge.path]).toContain(file.path);
+        }
+      }
     }
   });
 });

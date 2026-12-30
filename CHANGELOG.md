@@ -6,6 +6,15 @@ All notable changes to the **Repo Doctor** project are documented here. Repo Doc
 
 ## [Unreleased]
 
+### Fixed
+* **Hosted demo:** Analyze opens the matching sample (or explains the demo's limits) instead of being permanently disabled, choosing a tab brings its content into view, and pages fit phone screens.
+* **Demo data:** scores, counts, dependencies and impact reports are calculated from one import graph per sample, so they no longer contradict each other.
+* **Dependencies:** `Cargo.toml` and `pyproject.toml` lists are no longer cut off at the first `[...]`; `requirements.txt` names are normalised (`Django==4.2`, `uvicorn[standard]`); single-line `go.mod` requires and `/v2` module paths are recognised.
+* **Imports:** Python imports that span lines, and JavaScript imports after a string such as `"src/*"`, are no longer missed.
+* **Reports:** the reading order reaches code in monorepos and recognises `README.rst`; files such as `builder.ts` and `distance.ts` appear in the domain map; Java, Kotlin and C# tests are listed as nearby tests; the risk narrative always says why.
+* **API:** an invalid repository URL returns 400 and an exhausted GitHub rate limit 429 with a time to retry, instead of 500. `GET /repositories` returns only summary fields of each job and analysis. The `modeling` stage is reported again.
+* **Dashboard:** your repositories are listed and the last one reopens after a refresh; signing out clears the analysis from the screen; a dismissed failure stays dismissed; errors no longer hide the report; Escape closes the impact panel; action cards open the file they name; risk colours use the documented bands.
+
 ### Measured accuracy
 * Benchmark of the import graph against the TypeScript compiler, Python's `ast` and `go list` on 17 pinned repositories (`npm run bench -w apps/api`, [docs/BENCHMARK.md](docs/BENCHMARK.md)).
 * Fragility score checked against a year of real bug fixes (`npm run bench:risk -w apps/api`, [docs/RISK_VALIDATION.md](docs/RISK_VALIDATION.md)). The "no tests" term ranked files the wrong way and was dropped (AUC 0.75 → 0.84).

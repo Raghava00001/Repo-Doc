@@ -7,6 +7,28 @@
   cursor: pointer;
 }
 
+button.action-item {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.action-item > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.action-item.clickable:hover {
+  border-color: var(--color-primary);
+  background: rgba(163, 230, 53, 0.04);
+}
+
+button.action-item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 .reading-item.clickable:hover {
   border-color: var(--color-primary);
   background: rgba(163, 230, 53, 0.04);

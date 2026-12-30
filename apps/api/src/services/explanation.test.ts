@@ -125,3 +125,29 @@ describe("data flow evidence", () => {
     }
   });
 });
+
+describe("generated text", () => {
+  const analyze = (over: Partial<NormalizedRepoModel>) => analyzeRepository({ ...model, manifests: [], recentCommits: [], ...over }).architecture;
+  const file = (path: string, size = 100) => ({ path, size, extension: path.split(".").pop()! });
+
+  it("explains a high score even when no single reason stands out", () => {
+    const commit = { sha: "1", message: "", author: "", committedAt: "", filesChanged: ["src/a.ts"] };
+    const { riskNarrative } = analyze({ files: [file("src/a.ts", 9000)], recentCommits: [commit, commit] });
+    expect(riskNarrative).toContain("**a.ts** (39/100), mostly from size (8.8 KB).");
+    expect(riskNarrative).not.toMatch(/due to \./);
+  });
+
+  it("does not double the full stop of a description, and counts in the singular", () => {
+    const { summary } = analyze({ files: [file("src/a.ts")], metadata: { ...model.metadata, description: "A tool." } });
+    expect(summary).toContain("A tool. The codebase is organized into 1 domain area: Source Root. It has 1 indexed file,");
+  });
+
+  it("reads well for a repository with no recognised code", () => {
+    expect(analyze({ files: [file("notes.md")], metadata: { ...model.metadata, description: null } }).summary).toMatch(/^acme\/webapp is a software project\. It has 1 indexed file/);
+  });
+
+  it("keeps files whose names merely contain build, dist or vendor", () => {
+    const { domains } = analyze({ files: ["src/builder.ts", "src/distance.ts", "src/vendors.ts", "dist/out.js"].map((path) => file(path)) });
+    expect(domains.flatMap((domain) => domain.files)).toEqual(["src/builder.ts", "src/distance.ts", "src/vendors.ts"]);
+  });
+});

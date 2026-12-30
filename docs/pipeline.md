@@ -6,15 +6,15 @@ An `IndexJob` row moves through these statuses:
 
 1. `queued`: the repository URL was accepted and the user's access to it checked.
 2. `fetching`: a worker claimed the job and downloads GitHub metadata, recent commits and the
-   source tarball, then builds the import graph.
-3. `scoring`: stack, entry points, reading order, fragile modules, debt score and the
+   source tarball.
+3. `modeling`: imports are parsed into the dependency graph. This usually takes well under a second,
+   so a client that polls may not see it.
+4. `scoring`: stack, entry points, reading order, fragile modules, debt score and the
    architecture explanation are calculated deterministically.
-4. `summarizing`: optional AI rephrases the findings; an answer that is not grounded in them is
+5. `summarizing`: optional AI rephrases the findings; an answer that is not grounded in them is
    replaced by a template.
-5. `ready`: the index, the analysis and the job status are written in one transaction.
-6. `failed`: the error is stored on the job and shown to the user.
-
-`modeling` exists in the database enum for older rows but is no longer used.
+6. `ready`: the index, the analysis and the job status are written in one transaction.
+7. `failed`: the error is stored on the job and shown to the user.
 
 ## Queue
 

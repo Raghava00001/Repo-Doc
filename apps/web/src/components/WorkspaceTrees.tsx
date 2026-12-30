@@ -12,6 +12,7 @@ import {
   Layers2,
   Info
 } from "lucide-react";
+import { isSourceFile } from "../lib/paths";
 import type { RepoFile, DependencyManifest, ArchitectureExplanation, FragileModule } from "@repo-doctor/shared";
 
 interface WorkspaceTreesProps {
@@ -48,11 +49,6 @@ export function WorkspaceTrees({
 }: WorkspaceTreesProps) {
   const [activeTab, setActiveTab] = useState<"repo" | "domain" | "dependency">("repo");
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set());
-
-  // Heuristic filter for source files
-  const isSourceFile = (path: string) =>
-    /\.(ts|tsx|js|jsx|py|java|go|rs|rb|php|cs|sql)$/.test(path) &&
-    !/node_modules|dist|build|coverage|vendor/.test(path);
 
   // 1. Build Collapsible Repository Folder Tree
   const { folderTree, allFolderPaths } = useMemo(() => {
@@ -121,7 +117,7 @@ export function WorkspaceTrees({
       return map;
     }
 
-    // Otherwise (demo data, pre-1.1 indexes) estimate coupling from file names.
+    // Otherwise (pre-1.1 indexes, very large repositories) estimate coupling from file names.
     const baseNames = sourcePaths.map((path) => {
       const name = path.split("/").pop()?.replace(/\.[^.]+$/, "").toLowerCase() ?? "";
       return { path, base: name };
@@ -173,11 +169,11 @@ export function WorkspaceTrees({
     setExpandedPaths(next);
   };
 
-  // Helper to resolve CSS styling tone based on risk score
+  // Risk tone, with the same bands as the technical debt score (docs/METHODOLOGY.md)
   const getRiskTone = (score?: number) => {
     if (score === undefined) return "healthy";
-    if (score >= 75) return "critical";
-    if (score >= 55) return "risky";
+    if (score >= 80) return "critical";
+    if (score >= 60) return "risky";
     if (score >= 35) return "watch";
     return "healthy";
   };
@@ -329,8 +325,8 @@ export function WorkspaceTrees({
       <div className="dependency-tree-container">
         <p className="dependency-source-note">
           {importGraph
-            ? "Edges come from parsed import statements."
-            : "Estimated from file names (demo data, or an index made before v1.1: re-index to see parsed imports)."}
+            ? "Edges come from import statements."
+            : "Estimated from file names: the source was too large to download, or the index was made before v1.1 (re-index to see parsed imports)."}
         </p>
         {list.map(([filePath, deps]) => {
           const rootKey = `dep:${filePath}`;

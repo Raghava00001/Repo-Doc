@@ -115,3 +115,29 @@ describe("declared entry points resolve to source files", () => {
     expect(entryPoints).toEqual(["chi.go", "main.go"]);
   });
 });
+
+describe("reading order", () => {
+  const order = (files: string[], manifests: string[] = []) =>
+    analyzeRepository({
+      ...model,
+      files: files.map((path) => ({ path, size: 100, extension: "" })),
+      manifests: manifests.map((path) => ({ path, ecosystem: "npm", dependencies: [], devDependencies: [] })),
+      recentCommits: []
+    }).readingOrder;
+
+  it("starts at the root README and still reaches code in a monorepo", () => {
+    const packages = Array.from({ length: 10 }, (_, i) => `packages/p${i}`);
+    const manifests = [...packages.map((dir) => `${dir}/package.json`), "package.json"];
+    const paths = order([".github/README.md", ...packages.map((dir) => `${dir}/README.md`), ...manifests, "README.md", "src/index.ts"], manifests).map((step) => step.path);
+    expect(paths.slice(0, 3)).toEqual(["README.md", "package.json", "src/index.ts"]);
+    expect(paths).toHaveLength(8);
+  });
+
+  it("recognises README.rst and explains each file by what it is", () => {
+    const steps = order(["README.rst", "Cargo.toml", "app/main.py", "src/services/domain.ts"], ["Cargo.toml"]);
+    expect(steps.map((step) => step.path)).toEqual(["README.rst", "Cargo.toml", "app/main.py", "src/services/domain.ts"]);
+    expect(steps[1].why).toMatch(/manifest/i);
+    expect(steps[2].why).toMatch(/Entry points/);
+    expect(steps[3].why).not.toMatch(/Entry points/); // "domain" contains "main"
+  });
+});

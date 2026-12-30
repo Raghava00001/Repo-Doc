@@ -445,7 +445,8 @@
 /* Media Queries for Responsiveness */
 @media (max-width: 1024px) {
   .shell {
-    grid-template-columns: 1fr;
+    /* minmax(0, …) lets the column shrink below its content, so phones don't scroll sideways. */
+    grid-template-columns: minmax(0, 1fr);
   }
   
   .sidebar {
@@ -473,8 +474,22 @@
   .two-column,
   .split-flow,
   .action-hero {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
+  }
+
+  /* Long file paths wrap instead of widening the page. */
+  .action-item > div,
+  .reading-item > div {
+    min-width: 0;
+  }
+
+  .action-item strong,
+  .reading-item strong,
+  .edge-list strong,
+  .risk-header strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -490,6 +505,12 @@
     width: 100%;
   }
   
+  .topbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
   .auth-panel {
     flex-direction: column;
     align-items: stretch;

@@ -1,8 +1,10 @@
 import { Activity, Code2, ShieldAlert } from "lucide-react";
-import type { RepoAnalysis } from "@repo-doctor/shared";
+import type { DebtBand, RepoAnalysis } from "@repo-doctor/shared";
 import { ActionList } from "./ActionList";
 import { Markdown } from "./Markdown";
 import { Metric } from "./Metric";
+
+const BAND_TONES: Record<DebtBand, "good" | "warn" | "danger"> = { healthy: "good", watch: "warn", risky: "warn", critical: "danger" };
 
 export function ActionsTab({ analysis, onFileClick }: { analysis: RepoAnalysis; onFileClick: (path: string) => void }) {
   return (
@@ -14,8 +16,8 @@ export function ActionsTab({ analysis, onFileClick }: { analysis: RepoAnalysis; 
           <p>{analysis.readFirst[0]?.reason ?? "Start with the repository overview and setup path."}</p>
         </div>
         <div className="metrics-row">
-          <Metric icon={<Activity />} label="Debt score" value={`${analysis.debtScore}/100`} tone="warn" />
-          <Metric icon={<ShieldAlert />} label="Fragile modules" value={String(analysis.fragileModules.length)} tone="danger" />
+          <Metric icon={<Activity />} label="Debt score" value={`${analysis.debtScore}/100`} tone={BAND_TONES[analysis.debtBand]} />
+          <Metric icon={<ShieldAlert />} label="Fragile modules" value={String(analysis.fragileModules.length)} tone={analysis.fragileModules.length ? "danger" : "good"} />
           <Metric icon={<Code2 />} label="Stack confidence" value={`${analysis.stack.confidence}%`} />
         </div>
       </section>
@@ -23,11 +25,11 @@ export function ActionsTab({ analysis, onFileClick }: { analysis: RepoAnalysis; 
       <section className="section-band two-column">
         <div>
           <span className="eyebrow">What to read first</span>
-          <ActionList items={analysis.readFirst} />
+          <ActionList items={analysis.readFirst} onFileClick={onFileClick} />
         </div>
         <div>
           <span className="eyebrow">What to fix first</span>
-          <ActionList items={analysis.fixFirst} />
+          <ActionList items={analysis.fixFirst} onFileClick={onFileClick} />
         </div>
       </section>
 

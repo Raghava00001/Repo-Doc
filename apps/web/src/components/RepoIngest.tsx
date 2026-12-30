@@ -1,5 +1,6 @@
 import type { FormEvent } from "react";
 import { GitPullRequestArrow, Play } from "lucide-react";
+import { isJobActive, type RepositorySummary } from "../lib/api";
 import { DEMO_REPOS, type DemoRepo } from "../lib/demos";
 
 interface RepoIngestProps {
@@ -9,9 +10,26 @@ interface RepoIngestProps {
   canSubmit: boolean;
   activeAnalysisId: string;
   onLoadDemo: (demo: DemoRepo) => void;
+  /** The user's own repositories, newest first; empty when signed out. */
+  repositories: RepositorySummary[];
+  activeRepositoryId: string | null;
+  onOpenRepository: (repository: RepositorySummary) => void;
 }
 
-export function RepoIngest({ repoUrl, onRepoUrlChange, onSubmit, canSubmit, activeAnalysisId, onLoadDemo }: RepoIngestProps) {
+export function RepoIngest({
+  repoUrl,
+  onRepoUrlChange,
+  onSubmit,
+  canSubmit,
+  activeAnalysisId,
+  onLoadDemo,
+  repositories,
+  activeRepositoryId,
+  onOpenRepository
+}: RepoIngestProps) {
+  // A repository whose only job failed has nothing to open; its URL can simply be submitted again.
+  const openable = repositories.filter((repository) => repository.analyses.length > 0 || isJobActive(repository.jobs[0]));
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     onSubmit();
@@ -34,6 +52,24 @@ export function RepoIngest({ repoUrl, onRepoUrlChange, onSubmit, canSubmit, acti
           Analyze
         </button>
       </form>
+
+      {openable.length > 0 && (
+        <div className="demo-shortcuts" role="group" aria-label="Your repositories">
+          <span className="shortcuts-label">Your repositories:</span>
+          <div className="shortcuts-buttons">
+            {openable.map((repository) => (
+              <button
+                key={repository.id}
+                type="button"
+                className={`shortcut-btn ${activeRepositoryId === repository.id ? "active" : ""}`}
+                onClick={() => onOpenRepository(repository)}
+              >
+                {repository.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="demo-shortcuts" aria-label="Demo repositories">
         <span className="shortcuts-label">Try a demo repository:</span>

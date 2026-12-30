@@ -26,7 +26,7 @@ export async function assertRepositoryAccess(url: string, access: GitHubAccess) 
   try {
     const response = await withRetry(() => githubClient(access).repos.get({ owner, repo }));
     if (response.data.private && !access.userToken) {
-      throw new HttpError(403, "This is a private repository. Add your own GitHub token in Settings to index it.");
+      throw new HttpError(403, "This is a private repository. Choose \"Add GitHub token\" at the top of the page to index it with your own token.");
     }
     return response.data;
   } catch (error: unknown) {
@@ -35,31 +35,33 @@ export async function assertRepositoryAccess(url: string, access: GitHubAccess) 
     if (status === 404) {
       throw new HttpError(404, access.userToken
         ? "Repository not found, or your GitHub token cannot access it."
-        : "Repository not found. If it is private, add your own GitHub token in Settings.");
+        : "Repository not found. If it is private, choose \"Add GitHub token\" at the top of the page and save a token that can read it.");
     }
-    if (status === 401) throw new HttpError(400, "Your saved GitHub token was rejected by GitHub. Update it in Settings.");
+    if (status === 401) throw new HttpError(400, "GitHub rejected your saved token. Choose \"Replace GitHub token\" at the top of the page to update it.");
+    if (!status || status >= 500) throw new HttpError(502, "Could not reach GitHub. Try again in a moment.");
     throw error;
   }
 }
+
+/** Longest wait for a rate limit to reset; past this, telling the user beats retrying. */
+const MAX_RATE_LIMIT_WAIT_MS = 15_000;
 
 async function withRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 500): Promise<T> {
   try {
     return await fn();
   } catch (caught: unknown) {
     const error = asGitHubError(caught);
-    const isRateLimit = error.status === 403 && (
+    const isRateLimit = error.status === 429 || error.status === 403 && (
       error.headers?.["x-ratelimit-remaining"] === "0" ||
       String(error.message).toLowerCase().includes("rate limit")
     );
     const isServerError = !error.status || error.status >= 500;
+    const resetMs = Number(error.headers?.["x-ratelimit-reset"] ?? 0) * 1000 - Date.now();
+    if (isRateLimit && (retries === 0 || resetMs > MAX_RATE_LIMIT_WAIT_MS)) throw rateLimitError(resetMs);
 
     if ((isRateLimit || isServerError) && retries > 0) {
       let sleepTime = delayMs;
-      const reset = error.headers?.["x-ratelimit-reset"];
-      if (isRateLimit && reset) {
-        const resetTime = parseInt(reset, 10) * 1000;
-        sleepTime = Math.max(resetTime - Date.now(), delayMs);
-      }
+      if (isRateLimit) sleepTime = Math.max(resetMs, delayMs);
       // Cap sleep time at 5 seconds for responsive local checks
       sleepTime = Math.min(sleepTime, 5000);
       
@@ -68,6 +70,12 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 500): P
     }
     throw caught;
   }
+}
+
+function rateLimitError(resetMs: number) {
+  const minutes = Math.ceil(resetMs / 60_000);
+  const when = minutes > 0 ? `in about ${minutes} minute${minutes === 1 ? "" : "s"}` : "in a few minutes";
+  return new HttpError(429, `GitHub's rate limit was reached. Try again ${when}, or add your own GitHub token for a higher limit.`);
 }
 
 /** The fields Octokit's request errors carry; anything else reads as having none. */
@@ -85,20 +93,21 @@ export function parseGitHubUrl(url: string) {
   try {
     parsed = new URL(url.trim());
   } catch {
-    throw new Error("Repository URL must be a GitHub repository URL");
+    throw new HttpError(400, "Repository URL must be a GitHub repository URL");
   }
   const [owner, repo] = parsed.pathname.split("/").filter(Boolean);
   const host = parsed.hostname.toLowerCase();
   if ((host !== "github.com" && host !== "www.github.com") || !owner || !repo) {
-    throw new Error("Repository URL must be a GitHub repository URL");
+    throw new HttpError(400, "Repository URL must be a GitHub repository URL");
   }
   if (!/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo)) {
-    throw new Error("Repository URL contains an invalid owner or repository name");
+    throw new HttpError(400, "Repository URL contains an invalid owner or repository name");
   }
   return { owner, repo: repo.replace(/\.git$/, "") };
 }
 
-export async function ingestRepository(url: string, access: GitHubAccess = {}): Promise<NormalizedRepoModel> {
+/** `onModeling` runs once the downloads are done and the import graph is about to be built. */
+export async function ingestRepository(url: string, access: GitHubAccess = {}, onModeling?: () => Promise<void>): Promise<NormalizedRepoModel> {
   const { owner, repo } = parseGitHubUrl(url);
   const octokit = githubClient(access);
   // Re-checked here as well as at submit time: visibility can change while a job waits.
@@ -121,6 +130,7 @@ export async function ingestRepository(url: string, access: GitHubAccess = {}): 
   const sources = await fetchSources(octokit, owner, repo, headSha, repository.data.size, files);
   const commits = await fetchRecentCommits(octokit, owner, repo, Boolean(access.userToken || env.GITHUB_TOKEN));
   const manifests = await fetchDependencyManifests(octokit, owner, repo, files, sources);
+  await onModeling?.();
   const importGraph = sources ? buildGraphFromSources(sources, files) : undefined;
 
   const metadata: RepoMetadata = {
@@ -273,9 +283,8 @@ function parseManifestDependencies(path: string, content: string): DependencyMan
       ecosystem: "python",
       dependencies: content
         .split("\n")
-        .map((line) => line.trim().split(/[=<>~ ]/)[0])
-        .filter(Boolean)
-        .filter((line) => !line.startsWith("#")),
+        .map(pythonRequirementName)
+        .filter((name) => name !== null),
       devDependencies: []
     };
   }
@@ -288,7 +297,9 @@ function parseManifestDependencies(path: string, content: string): DependencyMan
     return {
       path,
       ecosystem: "go",
-      dependencies: [...content.matchAll(/^\s*([a-zA-Z0-9_.\-/]+)\s+v/mg)].map((match) => match[1]),
+      // One per line, inside a require block or as "require path version". A major-version
+      // suffix (fiber/v2) names the same project.
+      dependencies: [...content.matchAll(/^\s*(?:require\s+)?([a-zA-Z0-9_.\-/]+)\s+v\d/mg)].map((match) => match[1].replace(/\/v\d+$/, "")),
       devDependencies: []
     };
   }
@@ -303,18 +314,13 @@ function parseManifestDependencies(path: string, content: string): DependencyMan
   }
 
   if (path.endsWith("Cargo.toml")) {
-    const depsMatch = content.match(/\[dependencies\]([\s\S]*?)(?:\[|$)/);
-    const dependencies: string[] = [];
-    if (depsMatch && depsMatch[1]) {
-      const lines = depsMatch[1].split("\n");
-      for (const line of lines) {
-        const clean = line.trim();
-        if (clean && !clean.startsWith("#")) {
-          const name = clean.split("=")[0]?.trim();
-          if (name) dependencies.push(name.replace(/"/g, ""));
-        }
-      }
-    }
+    // Up to the next [section] header, which starts a line; a "[" within a line is a feature list.
+    const section = content.match(/^\s*\[dependencies\]([\s\S]*?)(?=^\s*\[[\w[]|(?![\s\S]))/m)?.[1] ?? "";
+    // "serde = ..." and "serde.workspace = true"
+    const inline = [...section.matchAll(/^\s*"?([\w-]+)"?(?:\.\w+)?\s*=/gm)].map((match) => match[1]);
+    // "[dependencies.serde]" gives one dependency its own section.
+    const tables = [...content.matchAll(/^\s*\[dependencies\.([\w-]+)\]/gm)].map((match) => match[1]);
+    const dependencies = unique([...inline, ...tables]);
     return {
       path,
       ecosystem: "cargo",
@@ -326,15 +332,21 @@ function parseManifestDependencies(path: string, content: string): DependencyMan
   return null;
 }
 
+/** "Django[argon2]>=4 ; python_version > '3'" -> "django"; null for comments and options such as "-r base.txt". */
+function pythonRequirementName(requirement: string): string | null {
+  return requirement.match(/^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)/)?.[1].toLowerCase() ?? null;
+}
+
 /** PEP 621 `dependencies = [...]` and Poetry `[tool.poetry.dependencies]`. */
 function parsePyprojectDependencies(content: string): string[] {
   const names = new Set<string>();
-  const pep621 = content.match(/^\s*dependencies\s*=\s*\[([\s\S]*?)\]/m);
+  // Skip over quoted items and comments, so the "]" of an extra ("uvicorn[standard]") does not end the list.
+  const pep621 = content.match(/^\s*dependencies\s*=\s*\[((?:"[^"]*"|'[^']*'|#[^\n]*|[^\]"'#])*)\]/m);
   if (pep621) {
     // Read each whole quoted requirement, so quotes inside an environment marker are not mistaken for packages.
     for (const item of pep621[1].matchAll(/"([^"]*)"|'([^']*)'/g)) {
-      const name = (item[1] ?? item[2]).match(/^\s*([A-Za-z0-9_.-]+)/)?.[1];
-      if (name) names.add(name.toLowerCase());
+      const name = pythonRequirementName(item[1] ?? item[2]);
+      if (name) names.add(name);
     }
   }
   const poetry = content.match(/\[tool\.poetry\.dependencies\]([\s\S]*?)(?:\n\[|$)/);

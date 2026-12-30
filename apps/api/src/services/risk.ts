@@ -178,10 +178,14 @@ function baseNameOf(path: string): string {
 }
 
 export function isTestPath(path: string): boolean {
-  return /(\.(test|spec)\.|_test\.(go|py)$|(^|\/)test_[^/]+\.py$|Tests?\.(java|kt|cs)$|__tests__|(^|\/)tests?\/)/i.test(path);
+  return (
+    /(\.(test|spec)\.|_test\.(go|py)$|(^|\/)test_[^/]+\.py$|__tests__|(^|\/)tests?\/)/i.test(path) ||
+    // Case-sensitive: "FooTest.java" is a test, "Contest.java" and "Latest.kt" are not.
+    /Tests?\.(java|kt|cs)$/.test(path)
+  );
 }
 
-function isSourceFile(path: string) {
+export function isSourceFile(path: string) {
   return /\.(ts|tsx|js|jsx|mjs|cjs|py|java|kt|go|rs|rb|php|cs)$/.test(path) && !/(^|\/)(node_modules|dist|build|coverage|vendor|target)\//.test(path);
 }
 

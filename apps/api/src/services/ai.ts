@@ -123,22 +123,20 @@ function buildPrompt(model: NormalizedRepoModel, analysis: DeterministicAnalysis
 export function fallbackReport(model: NormalizedRepoModel, analysis: DeterministicAnalysis): AiReport {
   const readTarget = analysis.readFirst[0]?.target ?? "the README";
   const readReason = analysis.readFirst[0]?.reason ?? "orient yourself with the repository structure.";
-  const fixTarget = analysis.fixFirst[0]?.target ?? "the highest-risk module";
-  const fixReason = analysis.fixFirst[0]?.reason ?? "refactor to reduce complexity.";
+  const fix = analysis.fixFirst[0];
+  const debt = `The repository has a technical debt score of **${analysis.debtScore}/100** (${analysis.debtBand.toUpperCase()}).`;
 
   const explanation = [
     `### Overview`,
     `${model.metadata.fullName} is built using ${analysis.stack.languages.join(", ") || "various technologies"}. ` +
-      `The workspace includes ${model.files.length} files with a tech stack confidence of ${analysis.stack.confidence}%.`,
+      `The workspace includes ${model.files.length} file${model.files.length === 1 ? "" : "s"} with a tech stack confidence of ${analysis.stack.confidence}%.`,
     ``,
     `### Suggested Reading`,
     `We recommend starting by reading **${readTarget}** because:`,
     `> ${readReason}`,
     ``,
     `### Recommended Action`,
-    `The repository has a technical debt score of **${analysis.debtScore}/100** (${analysis.debtBand.toUpperCase()}). ` +
-      `Your priority fix should target **${fixTarget}**:`,
-    `> ${fixReason}`
+    ...(fix ? [`${debt} Your priority fix should target **${fix.target}**:`, `> ${fix.reason}`] : [`${debt} No module scored high enough to need fixing first.`])
   ].join("\n");
 
   return { explanation, source: "deterministic" };

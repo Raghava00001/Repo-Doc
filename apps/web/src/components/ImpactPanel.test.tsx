@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import type { ImpactReport } from "@repo-doctor/shared";
 import { ImpactPanel } from "./ImpactPanel";
 
@@ -25,6 +25,15 @@ const impact: ImpactReport = {
 };
 
 describe("ImpactPanel", () => {
+  it("closes on Escape, and only on Escape", () => {
+    const onClose = vi.fn();
+    render(<ImpactPanel impact={impact} onClose={onClose} />);
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("shows a breakdown whose factors add up to the breakage risk", () => {
     const { container } = render(<ImpactPanel impact={impact} onClose={() => {}} />);
     const text = container.querySelector(".score-breakdown")?.textContent ?? "";

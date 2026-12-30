@@ -69,7 +69,9 @@ export const indexWorker = new JobWorker(async (job: ClaimedJob) => {
 export async function runIndexingJob(repositoryId: string, jobId: string, url: string, ownerId: string) {
   try {
     await db.indexJob.update({ where: { id: jobId }, data: { status: "fetching" } });
-    const model = await ingestRepository(url, { userToken: await githubTokenFor(ownerId) });
+    const model = await ingestRepository(url, { userToken: await githubTokenFor(ownerId) }, async () => {
+      await db.indexJob.update({ where: { id: jobId }, data: { status: "modeling" } });
+    });
 
     await db.indexJob.update({ where: { id: jobId }, data: { status: "scoring" } });
     const deterministic = analyzeRepository(model);

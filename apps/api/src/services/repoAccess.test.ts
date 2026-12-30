@@ -32,6 +32,21 @@ describe("assertRepositoryAccess", () => {
     expect(vi.mocked(Octokit).mock.calls[0][0]).toMatchObject({ auth: "ghp_user" });
   });
 
+  it("reports an exhausted rate limit at once, with when to try again", async () => {
+    const reset = String(Math.floor(Date.now() / 1000) + 20 * 60);
+    reposGet.mockRejectedValue(Object.assign(new Error("API rate limit exceeded"), { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset } }));
+    await expect(assertRepositoryAccess("https://github.com/acme/public", {})).rejects.toMatchObject({
+      status: 429,
+      message: expect.stringMatching(/rate limit.*about 20 minutes/i)
+    });
+    expect(reposGet).toHaveBeenCalledTimes(1);
+  });
+
+  it("names controls that exist in the app, not a Settings page", async () => {
+    reposGet.mockRejectedValue(Object.assign(new Error("Bad credentials"), { status: 401 }));
+    await expect(assertRepositoryAccess("https://github.com/acme/x", { userToken: "old" })).rejects.toMatchObject({ message: expect.stringMatching(/Replace GitHub token/) });
+  });
+
   it("turns GitHub 404s into a helpful 404", async () => {
     reposGet.mockRejectedValue(Object.assign(new Error("Not Found"), { status: 404 }));
     await expect(assertRepositoryAccess("https://github.com/acme/missing", {})).rejects.toMatchObject({

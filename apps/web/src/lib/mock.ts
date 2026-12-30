@@ -1,6 +1,26 @@
-import type { RepoAnalysis, RepoFile, DependencyManifest } from "@repo-doctor/shared";
+import type { ArchitectureExplanation, DependencyManifest, RepoAnalysis, RepoFile } from "@repo-doctor/shared";
 
-export const demoAnalysis: RepoAnalysis = {
+/** The written part of a sample analysis; demos.ts calculates the scores and counts. */
+type SampleAnalysis = Omit<RepoAnalysis, "fragileModules" | "debtScore" | "debtBand" | "architecture"> & {
+  /** `riskNarrative` is appended to a generated sentence that names the riskiest file. */
+  architecture: Omit<ArchitectureExplanation, "summary">;
+};
+
+export interface DemoSample {
+  name: string;
+  analysis: SampleAnalysis;
+  files: RepoFile[];
+  manifests: DependencyManifest[];
+  /** File -> files it imports. */
+  importGraph: Record<string, string[]>;
+  /** How many of the last 30 commits changed each file. */
+  churn: Record<string, number>;
+  /** Files that changed in the same commit without importing each other. */
+  coChanged: [string, string][];
+  recommendedActions: Record<string, string>;
+}
+
+const paymentsAnalysis: SampleAnalysis = {
   id: "analysis_demo",
   repositoryId: "repo_demo",
   projectSummary:
@@ -19,22 +39,6 @@ export const demoAnalysis: RepoAnalysis = {
     { order: 3, title: "Indexing service", path: "apps/api/src/services/repoIndexer.ts", why: "Owns repository ingestion and report creation." },
     { order: 4, title: "Data model", path: "apps/api/prisma/schema.prisma", why: "Explains how repositories, jobs, indexes, and analyses persist." }
   ],
-  fragileModules: [
-    {
-      path: "apps/api/src/services/repoIndexer.ts",
-      risk: 76,
-      reasons: ["coordinates many pipeline stages", "external API dependency", "background side effects"],
-      recommendedAction: "Move job execution to a worker and add stage-level retry tests."
-    },
-    {
-      path: "apps/api/src/services/ai.ts",
-      risk: 58,
-      reasons: ["provider behavior can vary", "fallback output affects product quality"],
-      recommendedAction: "Add prompt fixtures and typed JSON output validation."
-    }
-  ],
-  debtScore: 61,
-  debtBand: "risky",
   readFirst: [
     { title: "Start here", target: "README.md", reason: "Fastest way to learn project intent, local setup, and conventions.", priority: "now" },
     { title: "Read next", target: "package.json", reason: "Reveals scripts, runtime stack, and integration dependencies.", priority: "next" },
@@ -47,7 +51,6 @@ export const demoAnalysis: RepoAnalysis = {
   aiExplanation:
     "Start with the README and package manifest, then trace the API entry point into the repository indexing service. The calculated risk is concentrated around the indexing coordinator because it touches external APIs, persistence, and asynchronous job state.",
   architecture: {
-    summary: "acme/payments-platform is a TypeScript, React, Express project. The codebase is organized into 5 domain areas: Services Layer, API Routes, UI Components, Configuration, Database Schema. It has 24 indexed files, 3 entry points, and a technical debt score of 61/100 (risky).",
     domains: [
       {
         name: "Services Layer",
@@ -64,13 +67,19 @@ export const demoAnalysis: RepoAnalysis = {
       {
         name: "UI Components",
         purpose: "Reusable UI components for the frontend.",
-        files: ["apps/web/src/components/ActionList.tsx", "apps/web/src/components/Metric.tsx"],
+        files: ["apps/web/src/components/ActionList.tsx", "apps/web/src/components/ArchitecturePanel.tsx", "apps/web/src/components/ImpactPanel.tsx", "apps/web/src/components/Metric.tsx"],
         isEntryDomain: false
       },
       {
         name: "Configuration",
         purpose: "Application configuration and environment setup.",
         files: ["apps/api/src/config/env.ts"],
+        isEntryDomain: false
+      },
+      {
+        name: "Database Schema",
+        purpose: "Defines data structures and database schema.",
+        files: ["apps/api/prisma/schema.prisma"],
         isEntryDomain: false
       }
     ],
@@ -82,16 +91,16 @@ export const demoAnalysis: RepoAnalysis = {
     ],
     startHere: ["apps/api/src/server.ts", "apps/web/src/main.tsx", "README.md"],
     avoidFirst: ["tsconfig.json", "apps/api/src/services/repoIndexer.ts"],
-    riskNarrative: "The highest risk is concentrated in **repoIndexer.ts** (76/100) due to coordinates many pipeline stages and external API dependency. Other areas of concern include ai.ts. The overall debt score of 61/100 suggests this codebase needs focused attention before adding new features."
+    riskNarrative: "It coordinates many pipeline stages and depends on external APIs, so failures there reach the whole product. ai.ts is the other area to watch, because provider behaviour can vary."
   },
   generatedAt: new Date().toISOString()
 };
 
-export const rustAnalysis: RepoAnalysis = {
+const rustAnalysis: SampleAnalysis = {
   id: "analysis_rust",
   repositoryId: "repo_rust",
   projectSummary:
-    "actix-ledger is a Rust financial transactional database ledger system utilizing the Actix-web framework, SQLx query builder, PostgreSQL persistence, and Prometheus monitoring. Repo Doctor analyzed 48 files and mapped the transaction verification pipeline.",
+    "actix-ledger is a Rust financial transactional database ledger system utilizing the Actix-web framework, SQLx query builder, PostgreSQL persistence, and Prometheus monitoring. Repo Doctor mapped the transaction verification pipeline.",
   stack: {
     languages: ["Rust"],
     frameworks: ["Actix-web", "SQLx"],
@@ -106,22 +115,6 @@ export const rustAnalysis: RepoAnalysis = {
     { order: 3, title: "Verification logic", path: "src/ledger/verify.rs", why: "Performs double-entry auditing, balance checks, and cryptosignature hashing." },
     { order: 4, title: "SQL Schema & Migrations", path: "migrations/20260601_init.sql", why: "Declares structural schema constraints on ledger accounts." }
   ],
-  fragileModules: [
-    {
-      path: "src/ledger/verify.rs",
-      risk: 84,
-      reasons: ["handles high concurrency lock resolution", "floats strict mathematical bounds", "custom hashing logic"],
-      recommendedAction: "Replace the raw spinlocks with async Mutex and add fuzzing test harnesses."
-    },
-    {
-      path: "src/api/transactions.rs",
-      risk: 42,
-      reasons: ["direct JSON deserialization boundaries", "unvalidated input payloads"],
-      recommendedAction: "Add JSON parser payload validation tests."
-    }
-  ],
-  debtScore: 38,
-  debtBand: "watch",
   readFirst: [
     { title: "Read Setup Guide", target: "README.md", reason: "Explains Rust setup, PostgreSQL environment variables, and migrations.", priority: "now" },
     { title: "Review Dependencies", target: "Cargo.toml", reason: "Details project crates, features, and target targets.", priority: "now" },
@@ -133,7 +126,6 @@ export const rustAnalysis: RepoAnalysis = {
   aiExplanation:
     "Start from src/main.rs to observe setup and SQLx startup pools. Follow the route ingestion handlers in src/api/transactions.rs, which call balance audits and validation in src/ledger/verify.rs. The risk is concentrated around verification due to locking logic.",
   architecture: {
-    summary: "actix-ledger is a Rust, Actix-web, SQLx project. The codebase is organized into 3 domain areas: Core API handlers, Ledger Logic, Database layer. It has 48 indexed files, 3 entry points, and a technical debt score of 38/100 (watch).",
     domains: [
       {
         name: "Core API Handlers",
@@ -162,16 +154,16 @@ export const rustAnalysis: RepoAnalysis = {
     ],
     startHere: ["src/main.rs", "README.md", "src/ledger/verify.rs"],
     avoidFirst: ["src/db/mod.rs", "migrations/20260601_init.sql"],
-    riskNarrative: "The transaction verification routine (verify.rs) is the primary complex asset, carrying a watch risk. General project health is high, backed by compile-time query guarantees from SQLx."
+    riskNarrative: "The verification routine holds the custom locking and balance logic that every transaction passes through. SQLx's compile-time query checks keep the database layer safer."
   },
   generatedAt: new Date().toISOString()
 };
 
-export const pythonAnalysis: RepoAnalysis = {
+const pythonAnalysis: SampleAnalysis = {
   id: "analysis_python",
   repositoryId: "repo_python",
   projectSummary:
-    "fastapi-ml-inference is a Python repository utilizing FastAPI for REST API serving, PyTorch for model inference, HuggingFace Transformers for NLP embeddings, and MongoDB for logging client requests and inputs. Repo Doctor analyzed 36 files.",
+    "fastapi-ml-inference is a Python repository utilizing FastAPI for REST API serving, PyTorch for model inference, HuggingFace Transformers for NLP embeddings, and MongoDB for logging client requests and inputs.",
   stack: {
     languages: ["Python"],
     frameworks: ["FastAPI", "PyTorch"],
@@ -185,22 +177,6 @@ export const pythonAnalysis: RepoAnalysis = {
     { order: 2, title: "Inference runner", path: "app/inference/predict.py", why: "Executes PyTorch tensor calculations and formats NLP outputs." },
     { order: 3, title: "Request logger", path: "app/database/session.py", why: "Logs model inputs and raw response vectors to MongoDB." }
   ],
-  fragileModules: [
-    {
-      path: "app/inference/predict.py",
-      risk: 89,
-      reasons: ["loads large models into GPU/CPU memory", "custom tensor shape manipulations", "lack of thread safety during batch predictions"],
-      recommendedAction: "Implement Triton inference server or add a Redis Queue for batch processing."
-    },
-    {
-      path: "app/database/session.py",
-      risk: 65,
-      reasons: ["synchronous database client blocking async event loop", "loose MongoDB connection pool parameters"],
-      recommendedAction: "Migrate to Motor (async MongoDB client) to resolve connection blocks."
-    }
-  ],
-  debtScore: 78,
-  debtBand: "critical",
   readFirst: [
     { title: "Review Setup", target: "README.md", reason: "Explains Conda/Venv environments, model weights download, and local variables.", priority: "now" },
     { title: "Check Dependencies", target: "requirements.txt", reason: "Lists PyTorch version bounds and huggingface libraries.", priority: "now" },
@@ -211,9 +187,8 @@ export const pythonAnalysis: RepoAnalysis = {
     { title: "Asynchronous MongoDB", target: "app/database/session.py", reason: "Rewrite database client functions with Motor to avoid blocking event loops.", priority: "next" }
   ],
   aiExplanation:
-    "The codebase is divided into FastAPI handlers and a PyTorch inference backend. The critical risk lies in predict.py where tensor shapes are modified manually. Synchronous MongoDB writes block requests under load.",
+    "The codebase is divided into FastAPI handlers and a PyTorch inference backend. The main risk lies in predict.py where tensor shapes are modified manually. Synchronous MongoDB writes block requests under load.",
   architecture: {
-    summary: "fastapi-ml-inference is a Python, FastAPI, PyTorch project. The codebase is organized into 3 domain areas: API Handlers, Machine Learning, Data Logger. It has 36 indexed files, 3 entry points, and a technical debt score of 78/100 (critical).",
     domains: [
       {
         name: "API Handlers",
@@ -242,18 +217,19 @@ export const pythonAnalysis: RepoAnalysis = {
     ],
     startHere: ["app/main.py", "README.md"],
     avoidFirst: ["app/database/models.py", "app/inference/model_store.py"],
-    riskNarrative: "The FastAPI application runs synchronously in MongoDB operations and has a thread-unsafe ML inference layer in predict.py, leading to a critical debt score of 78/100."
+    riskNarrative: "It mixes model loading with hand-written tensor handling that is not thread-safe, and synchronous MongoDB calls in session.py can block the event loop under load."
   },
   generatedAt: new Date().toISOString()
 };
 
-export const demoFiles: RepoFile[] = [
+const paymentsFiles: RepoFile[] = [
   { path: "README.md", size: 1200, extension: "md" },
   { path: "package.json", size: 900, extension: "json" },
   { path: "tsconfig.json", size: 400, extension: "json" },
   { path: "apps/api/package.json", size: 600, extension: "json" },
   { path: "apps/api/src/server.ts", size: 1500, extension: "ts" },
   { path: "apps/api/src/cache.ts", size: 1100, extension: "ts" },
+  { path: "apps/api/src/config/env.ts", size: 700, extension: "ts" },
   { path: "apps/api/src/db.ts", size: 500, extension: "ts" },
   { path: "apps/api/src/routes/repositories.ts", size: 1800, extension: "ts" },
   { path: "apps/api/src/routes/analysis.ts", size: 1700, extension: "ts" },
@@ -262,6 +238,7 @@ export const demoFiles: RepoFile[] = [
   { path: "apps/api/src/services/analyzer.ts", size: 3800, extension: "ts" },
   { path: "apps/api/src/services/ai.ts", size: 2800, extension: "ts" },
   { path: "apps/api/src/services/risk.ts", size: 2100, extension: "ts" },
+  { path: "apps/api/src/services/risk.test.ts", size: 1600, extension: "ts" },
   { path: "apps/api/src/services/repoIngestion.ts", size: 6500, extension: "ts" },
   { path: "apps/api/prisma/schema.prisma", size: 2200, extension: "prisma" },
   { path: "apps/web/package.json", size: 700, extension: "json" },
@@ -274,7 +251,7 @@ export const demoFiles: RepoFile[] = [
   { path: "apps/web/src/components/ArchitecturePanel.tsx", size: 4900, extension: "tsx" }
 ];
 
-export const demoManifests: DependencyManifest[] = [
+const paymentsManifests: DependencyManifest[] = [
   {
     path: "package.json",
     ecosystem: "npm",
@@ -283,7 +260,7 @@ export const demoManifests: DependencyManifest[] = [
   }
 ];
 
-export const rustFiles: RepoFile[] = [
+const rustFiles: RepoFile[] = [
   { path: "README.md", size: 1500, extension: "md" },
   { path: "Cargo.toml", size: 800, extension: "toml" },
   { path: "Cargo.lock", size: 14000, extension: "lock" },
@@ -300,7 +277,7 @@ export const rustFiles: RepoFile[] = [
   { path: "tests/verify_tests.rs", size: 2500, extension: "rs" }
 ];
 
-export const rustManifests: DependencyManifest[] = [
+const rustManifests: DependencyManifest[] = [
   {
     path: "Cargo.toml",
     ecosystem: "cargo",
@@ -309,7 +286,7 @@ export const rustManifests: DependencyManifest[] = [
   }
 ];
 
-export const pythonFiles: RepoFile[] = [
+const pythonFiles: RepoFile[] = [
   { path: "README.md", size: 1400, extension: "md" },
   { path: "requirements.txt", size: 400, extension: "txt" },
   { path: "app/main.py", size: 1800, extension: "py" },
@@ -322,7 +299,7 @@ export const pythonFiles: RepoFile[] = [
   { path: "tests/test_predict.py", size: 2200, extension: "py" }
 ];
 
-export const pythonManifests: DependencyManifest[] = [
+const pythonManifests: DependencyManifest[] = [
   {
     path: "requirements.txt",
     ecosystem: "python",
@@ -331,3 +308,80 @@ export const pythonManifests: DependencyManifest[] = [
   }
 ];
 
+const services = "apps/api/src/services";
+const components = "apps/web/src/components";
+
+export const paymentsSample: DemoSample = {
+  name: "acme/payments-platform",
+  analysis: paymentsAnalysis,
+  files: paymentsFiles,
+  manifests: paymentsManifests,
+  importGraph: {
+    "apps/api/src/server.ts": [
+      "apps/api/src/config/env.ts",
+      "apps/api/src/routes/analysis.ts",
+      "apps/api/src/routes/auth.ts",
+      "apps/api/src/routes/repositories.ts",
+      `${services}/repoIndexer.ts`
+    ],
+    "apps/api/src/cache.ts": ["apps/api/src/config/env.ts"],
+    "apps/api/src/routes/repositories.ts": ["apps/api/src/cache.ts", "apps/api/src/db.ts", `${services}/repoIndexer.ts`],
+    "apps/api/src/routes/analysis.ts": ["apps/api/src/db.ts", `${services}/repoIndexer.ts`, `${services}/risk.ts`],
+    "apps/api/src/routes/auth.ts": ["apps/api/src/config/env.ts", "apps/api/src/db.ts"],
+    [`${services}/repoIndexer.ts`]: ["apps/api/src/cache.ts", "apps/api/src/db.ts", `${services}/ai.ts`, `${services}/analyzer.ts`, `${services}/repoIngestion.ts`],
+    [`${services}/analyzer.ts`]: [`${services}/risk.ts`],
+    [`${services}/ai.ts`]: ["apps/api/src/config/env.ts"],
+    [`${services}/risk.test.ts`]: [`${services}/risk.ts`],
+    "apps/web/src/main.tsx": ["apps/web/src/App.tsx"],
+    "apps/web/src/App.tsx": [`${components}/ActionList.tsx`, `${components}/ArchitecturePanel.tsx`, `${components}/ImpactPanel.tsx`, `${components}/Metric.tsx`]
+  },
+  churn: { [`${services}/repoIndexer.ts`]: 6, [`${services}/ai.ts`]: 3, [`${services}/risk.ts`]: 1 },
+  coChanged: [[`${services}/ai.ts`, `${services}/risk.ts`]],
+  recommendedActions: {
+    [`${services}/repoIndexer.ts`]: "Move job execution to a worker and add stage-level retry tests.",
+    [`${services}/ai.ts`]: "Add prompt fixtures and typed JSON output validation."
+  }
+};
+
+export const rustSample: DemoSample = {
+  name: "actix-ledger",
+  analysis: rustAnalysis,
+  files: rustFiles,
+  manifests: rustManifests,
+  importGraph: {
+    "src/main.rs": ["src/api/mod.rs", "src/db/mod.rs", "src/ledger/mod.rs"],
+    "src/api/mod.rs": ["src/api/health.rs", "src/api/transactions.rs"],
+    "src/api/transactions.rs": ["src/db/connection.rs", "src/ledger/mod.rs", "src/ledger/verify.rs"],
+    "src/api/health.rs": ["src/db/mod.rs"],
+    "src/ledger/mod.rs": ["src/ledger/journal.rs", "src/ledger/verify.rs"],
+    "src/ledger/journal.rs": ["src/db/connection.rs", "src/ledger/verify.rs"],
+    "src/db/mod.rs": ["src/db/connection.rs"],
+    "tests/verify_tests.rs": ["src/ledger/verify.rs"]
+  },
+  churn: { "src/ledger/verify.rs": 5, "src/api/transactions.rs": 3, "src/db/connection.rs": 1 },
+  coChanged: [["src/ledger/verify.rs", "src/db/connection.rs"]],
+  recommendedActions: {
+    "src/ledger/verify.rs": "Replace the raw spinlocks with async Mutex and add fuzzing test harnesses.",
+    "src/api/transactions.rs": "Add JSON parser payload validation tests."
+  }
+};
+
+export const pythonSample: DemoSample = {
+  name: "fastapi-ml-inference",
+  analysis: pythonAnalysis,
+  files: pythonFiles,
+  manifests: pythonManifests,
+  importGraph: {
+    "app/main.py": ["app/api/endpoints.py", "app/database/session.py", "app/inference/model_store.py", "app/inference/predict.py"],
+    "app/api/endpoints.py": ["app/api/schemas.py", "app/database/session.py", "app/inference/predict.py"],
+    "app/inference/predict.py": ["app/database/session.py", "app/inference/model_store.py"],
+    "app/database/session.py": ["app/database/models.py"],
+    "tests/test_predict.py": ["app/inference/predict.py"]
+  },
+  churn: { "app/inference/predict.py": 8, "app/database/session.py": 5, "app/api/schemas.py": 1 },
+  coChanged: [["app/inference/predict.py", "app/api/schemas.py"]],
+  recommendedActions: {
+    "app/inference/predict.py": "Implement Triton inference server or add a Redis Queue for batch processing.",
+    "app/database/session.py": "Migrate to Motor (async MongoDB client) to resolve connection blocks."
+  }
+};

@@ -1,5 +1,6 @@
-import type { ArchitectureExplanation, DataFlowStep, DomainGroup, NormalizedRepoModel } from "@repo-doctor/shared";
+import type { ArchitectureExplanation, DataFlowStep, DomainGroup, FragileModule, NormalizedRepoModel } from "@repo-doctor/shared";
 import type { DeterministicAnalysis } from "./analyzer.js";
+import { isSourceFile, isTestPath } from "./risk.js";
 
 /**
  * Generates a "Senior Engineer Explanation" of a repository.
@@ -23,7 +24,7 @@ export function buildArchitectureExplanation(
 
 function detectDomains(model: NormalizedRepoModel, analysis: DeterministicAnalysis): DomainGroup[] {
   const sourcePaths = model.files
-    .filter((f) => isSourceFile(f.path))
+    .filter((f) => isSourceFile(f.path) || isSqlFile(f.path))
     .map((f) => f.path);
 
   // Group files by their immediate parent directory
@@ -152,7 +153,7 @@ function inferDataFlow(
 export function traceImportFlow(graph: Record<string, string[]>, entryPoints: string[], maxSteps = 5): DataFlowStep[] {
   const fanIn = new Map<string, number>();
   for (const [from, targets] of Object.entries(graph)) {
-    if (isTestLike(from)) continue;
+    if (isTestPath(from)) continue;
     for (const target of targets) fanIn.set(target, (fanIn.get(target) ?? 0) + 1);
   }
 
@@ -167,7 +168,7 @@ export function traceImportFlow(graph: Record<string, string[]>, entryPoints: st
   let current = entry;
 
   while (steps.length < maxSteps) {
-    const candidates = (graph[current] ?? []).filter((target) => !visited.has(target) && !isTestLike(target));
+    const candidates = (graph[current] ?? []).filter((target) => !visited.has(target) && !isTestPath(target));
     if (candidates.length === 0) break;
     // Prefer a step into a folder not yet shown, then files that lead somewhere, then central ones.
     const score = (path: string) => (visitedDirs.has(dirOf(path)) ? 0 : 1000) + ((graph[path]?.length ?? 0) > 0 ? 100 : 0) + (fanIn.get(path) ?? 0);
@@ -314,7 +315,7 @@ function pickAvoidFiles(model: NormalizedRepoModel, analysis: DeterministicAnaly
 
   // Generated / auto-generated files
   for (const f of model.files) {
-    if (/generated|dist\/|build\/|\.d\.ts$/i.test(f.path) && avoid.length < 5) {
+    if (/generated|(^|\/)(dist|build)\/|\.d\.ts$/i.test(f.path) && avoid.length < 5) {
       avoid.push(f.path);
     }
   }
@@ -333,12 +334,16 @@ function pickAvoidFiles(model: NormalizedRepoModel, analysis: DeterministicAnaly
 
 function buildSummary(model: NormalizedRepoModel, analysis: DeterministicAnalysis, domains: DomainGroup[]): string {
   const { fullName, description } = model.metadata;
-  const stackText = [...analysis.stack.languages, ...analysis.stack.frameworks].join(", ");
+  const stackText = [...analysis.stack.languages, ...analysis.stack.frameworks].join(", ") || "software";
   const domainNames = domains.slice(0, 4).map((d) => d.name).join(", ");
-  const desc = description ? ` ${description}.` : "";
+  const about = description?.trim();
+  const desc = about ? ` ${about}${/[.!?\u2026]$/.test(about) ? "" : "."}` : "";
+  const organized = domains.length
+    ? ` The codebase is organized into ${domains.length} domain area${domains.length === 1 ? "" : "s"}: ${domainNames}${domains.length > 4 ? " and more" : ""}.`
+    : "";
 
-  return `${fullName} is a ${stackText} project.${desc} The codebase is organized into ${domains.length} domain areas: ${domainNames}. ` +
-    `It has ${model.files.length} indexed files, ${analysis.entryPoints.length} entry point${analysis.entryPoints.length !== 1 ? "s" : ""}, ` +
+  return `${fullName} is a ${stackText} project.${desc}${organized} ` +
+    `It has ${model.files.length} indexed file${model.files.length === 1 ? "" : "s"}, ${analysis.entryPoints.length} entry point${analysis.entryPoints.length !== 1 ? "s" : ""}, ` +
     `and a technical debt score of ${analysis.debtScore}/100 (${analysis.debtBand}).`;
 }
 
@@ -349,9 +354,8 @@ function buildRiskNarrative(analysis: DeterministicAnalysis): string {
 
   const top = analysis.fragileModules[0];
   const topName = top.path.split("/").pop() ?? top.path;
-  const reasons = top.reasons.slice(0, 2).join(" and ");
 
-  let narrative = `The highest risk is concentrated in **${topName}** (${top.risk}/100) due to ${reasons}. `;
+  let narrative = `The highest risk is concentrated in **${topName}** (${top.risk}/100)${riskCause(top)}. `;
 
   if (analysis.fragileModules.length > 1) {
     const otherNames = analysis.fragileModules.slice(1, 3).map((m) => m.path.split("/").pop()).join(" and ");
@@ -369,6 +373,13 @@ function buildRiskNarrative(analysis: DeterministicAnalysis): string {
   return narrative;
 }
 
+/** Why a module ranks high: its flagged reasons or, when no threshold was crossed, its largest score term. */
+function riskCause(module: FragileModule): string {
+  if (module.reasons.length > 0) return ` due to ${module.reasons.slice(0, 2).join(" and ")}`;
+  const largest = [...(module.breakdown ?? [])].sort((a, b) => b.points - a.points)[0];
+  return largest && largest.points > 0 ? `, mostly from ${largest.label.toLowerCase()} (${largest.evidence})` : "";
+}
+
 // --- Utility ---
 
 function dirOf(path: string): string {
@@ -380,10 +391,7 @@ function fileNameOf(path: string): string {
   return path.split("/").pop() ?? path;
 }
 
-function isTestLike(path: string): boolean {
-  return /(\.(test|spec)\.|_test\.(go|py)$|(^|\/)test_[^/]+\.py$|__tests__|(^|\/)tests?\/)/i.test(path);
-}
-
-function isSourceFile(path: string): boolean {
-  return /\.(ts|tsx|js|jsx|py|java|go|rs|rb|php|cs)$/.test(path) && !/node_modules|dist|build|coverage|vendor/.test(path);
+/** Migrations and schemas are not scored, but they belong in the domain map. */
+function isSqlFile(path: string): boolean {
+  return /\.sql$/.test(path) && !/(^|\/)(node_modules|dist|build|vendor)\//.test(path);
 }

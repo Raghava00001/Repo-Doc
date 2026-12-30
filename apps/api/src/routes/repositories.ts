@@ -16,7 +16,11 @@ const indexLimiter = rateLimit({ name: "index", windowMs: 60 * 60 * 1000, max: 3
 repositoriesRouter.get("/", async (req, res) => {
   const repositories = await db.repository.findMany({
     where: { ownerId: req.user!.id },
-    include: { jobs: { orderBy: { createdAt: "desc" }, take: 1 }, analyses: { orderBy: { createdAt: "desc" }, take: 1 } },
+    // Only what a list needs: a full analysis row can be large.
+    include: {
+      jobs: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, repositoryId: true, status: true, error: true, createdAt: true } },
+      analyses: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, debtScore: true, debtBand: true, createdAt: true } }
+    },
     orderBy: { updatedAt: "desc" }
   });
   res.json({ repositories });

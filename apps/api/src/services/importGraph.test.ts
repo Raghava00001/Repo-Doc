@@ -270,3 +270,23 @@ describe("javascript resolution found by the benchmark", () => {
     expect(graph["packages/tsc/generate.ts"]).toEqual(["packages/tsc/real.ts"]);
   });
 });
+
+describe("imports that used to be missed", () => {
+  it("reads names from a Python import that spans lines", () => {
+    const paths = ["pkg/__init__.py", "pkg/m.py", "pkg/n.py", "pkg/a.py", "pkg/b.py"];
+    const graph = buildImportGraph(
+      new Map([
+        ["pkg/m.py", "from . import (\n    a,  # first (of two)\n    b as c,\n)\nx = (1)\n"],
+        ["pkg/n.py", "from . import a, \\\n    b\n"]
+      ]),
+      paths
+    );
+    expect(graph["pkg/m.py"]).toEqual(["pkg/__init__.py", "pkg/a.py", "pkg/b.py"]);
+    expect(graph["pkg/n.py"]).toEqual(["pkg/__init__.py", "pkg/a.py", "pkg/b.py"]);
+  });
+
+  it("is not confused by a glob string that looks like a comment", () => {
+    const source = "const g = \"src/*\";\nconst t = `${g}/*`;\nconst a = require('./a');\n/* require('./no') */\nimport('./b'); // import('./no2')\nconst u = 'https://x.y'; require('./c');\n";
+    expect(extractImportSpecifiers("x.js", source).sort()).toEqual(["./a", "./b", "./c"]);
+  });
+});
